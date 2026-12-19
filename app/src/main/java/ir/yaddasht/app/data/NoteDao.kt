@@ -32,6 +32,19 @@ interface NoteDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(note: Note): Long
 
+    @Query("SELECT * FROM notes WHERE remoteId = :remoteId LIMIT 1")
+    suspend fun noteByRemoteId(remoteId: String): Note?
+
+    @Query("SELECT * FROM notes WHERE remoteId IS NULL ORDER BY createdAt ASC")
+    suspend fun notesWithoutRemoteId(): List<Note>
+
+    @Query("UPDATE notes SET remoteId = :remoteId WHERE id = :id")
+    suspend fun setRemoteId(id: Long, remoteId: String)
+
+    // ABORT: اگرremote_id از قبل بود خطا می‌دهد و تکراری درج نمی‌شود.
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertRemote(note: Note): Long
+
     @Update
     suspend fun update(note: Note)
 
