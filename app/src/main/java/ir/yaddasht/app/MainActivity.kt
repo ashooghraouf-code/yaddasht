@@ -55,6 +55,8 @@ import ir.yaddasht.app.ui.theme.PaperWhite
 import ir.yaddasht.app.ui.theme.Saffron
 import ir.yaddasht.app.ui.theme.YaddashtTheme
 import ir.yaddasht.app.util.NoteLock
+import ir.yaddasht.app.util.SyncManager
+import ir.yaddasht.app.util.SyncWorker
 import ir.yaddasht.app.widget.NoteWidget
 import ir.yaddasht.app.widget.TaskWidget
 import ir.yaddasht.app.widget.WidgetColorPickerActivity
@@ -152,6 +154,14 @@ class MainActivity : FragmentActivity() {
                 val context = LocalContext.current
                 val dao = remember { AppDatabase.get(context.applicationContext).dao() }
                 val taskDao = remember { AppDatabase.get(context.applicationContext).taskDao() }
+
+                // سینک خودکار هنگام بازشدن اپ: صف دوره‌ای WorkManager هم همین‌جا ثبت می‌شود.
+                LaunchedEffect(Unit) {
+                    withContext(Dispatchers.IO) {
+                        try { SyncWorker.enqueuePeriodic(context) } catch (_: Exception) {}
+                        try { SyncManager.syncNow(context) } catch (_: Exception) {}
+                    }
+                }
 
                 var authRequired by remember { mutableStateOf(false) }
                 var authChecked by remember { mutableStateOf(false) }

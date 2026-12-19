@@ -689,6 +689,7 @@ fun HomeScreen(
     var newTaskOnDate by remember { mutableLongStateOf(0L) }
 
     var showThemePicker by remember { mutableStateOf(false) }
+    var showSyncSettings by remember { mutableStateOf(false) }
 
     BackHandler(enabled = tab == 3 || tab == 4) {
         tab = 0
@@ -820,6 +821,7 @@ fun HomeScreen(
                         onBackup = { doBackup() },
                         onRestore = { restoreLauncher.launch(arrayOf("*/*")) },
                         onThemePicker = { showThemePicker = true },
+                        onSyncSettings = { showSyncSettings = true },
                         onBg = onBg,
                         onBgMuted = onBgMuted,
                         onBgAccent = onBgAccent
@@ -1435,6 +1437,10 @@ fun HomeScreen(
             attachTotal = counts.sumOf { it.count },
             onDismiss = { showStats = false }
         )
+    }
+
+    if (showSyncSettings) {
+        SyncSettingsDialog(onDismiss = { showSyncSettings = false })
     }
 
     if (showAddTask) {
@@ -2356,6 +2362,7 @@ private fun HomeHeader(
     onBackup: () -> Unit,
     onRestore: () -> Unit,
     onThemePicker: () -> Unit,
+    onSyncSettings: () -> Unit,
     onBg: Color,
     onBgMuted: Color,
     onBgAccent: Color
@@ -2421,6 +2428,7 @@ private fun HomeHeader(
                 HeaderIcon(onClick = onRestore) {
                     Icon(Icons.Filled.FileDownload, "بازیابی", tint = onBgMuted, modifier = Modifier.size(17.dp))
                 }
+                HeaderIcon(onClick = onSyncSettings) { Text("☁️", fontSize = 15.sp) }
                 HeaderIcon(onClick = onStats) {
                     Icon(Icons.Filled.BarChart, "آمار", tint = onBgMuted, modifier = Modifier.size(17.dp))
                 }

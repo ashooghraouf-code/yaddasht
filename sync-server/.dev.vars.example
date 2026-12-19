@@ -1,0 +1,4 @@
+# For LOCAL testing only: copy this file to .dev.vars, put a made-up local
+# token here, and never commit .dev.vars. Real deployments use:
+#   npx wrangler secret put DEVICE_TOKEN
+DEVICE_TOKEN=example-local-token-change-me
