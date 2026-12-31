@@ -87,7 +87,7 @@ object HabitSchedule {
 
     fun weekdayIndex(millis: Long): Int {
         val cal = Calendar.getInstance().apply { timeInMillis = millis }
-        return get(Calendar.DAY_OF_WEEK) % 7
+        return cal.get(Calendar.DAY_OF_WEEK) % 7
     }
 
     /**
