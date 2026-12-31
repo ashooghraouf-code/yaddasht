@@ -131,11 +131,15 @@ test("MCP validation errors are tool errors, not crashes", async () => {
   assert.equal(r.json.result.isError, true);
 });
 
-test("REST create + ack removes the pending item idempotently", async () => {
+test("MCP queued task + ack removes the pending item idempotently", async () => {
   const env = makeEnv();
-  const created = await call(env, "POST", "/tasks", { title: "کار REST", dueDate: 1760000000000 }, "test-token");
-  assert.equal(created.status, 201);
-  const remoteId = created.json.item.remote_id;
+  const created = await call(env, "POST", "/mcp", {
+    jsonrpc: "2.0", id: 1, method: "tools/call",
+    params: { name: "add_task", arguments: { title: "کار Wabi", dueAt: 1760000000000 } },
+  }, "test-token");
+  assert.equal(created.status, 200);
+  assert.equal(created.json.result.isError, false);
+  const remoteId = created.json.result.structuredContent.remote_id;
 
   let pending = await call(env, "GET", "/pending", undefined, "test-token");
   assert.equal(pending.json.items.length, 1);
@@ -162,6 +166,75 @@ test("unknown path is 404 and wrong method is 405", async () => {
   const env = makeEnv();
   assert.equal((await call(env, "GET", "/nope", undefined, "test-token")).status, 404);
   assert.equal((await call(env, "DELETE", "/pending", undefined, "test-token")).status, 405);
+});
+
+test("REST upload stores a permanent item that is not pending and survives ack", async () => {
+  const env = makeEnv();
+  const created = await call(env, "POST", "/notes", { title: "موجود", body: "یادداشت قدیمی" }, "test-token");
+  assert.equal(created.status, 201);
+  const remoteId = created.json.item.remote_id;
+  assert.match(remoteId, /^[0-9a-f-]{36}$/);
+  assert.equal(created.json.item.status, "stored");
+
+  // Permanent items never enter the pending queue.
+  const pending = await call(env, "GET", "/pending", undefined, "test-token");
+  assert.equal(pending.json.items.length, 0);
+
+  // Ack does not delete the permanent item.
+  const ack = await call(env, "POST", "/ack", { remote_ids: [remoteId] }, "test-token");
+  assert.equal(ack.status, 200);
+  const stored = JSON.parse(await env.SYNC_KV.get("item:" + remoteId));
+  assert.equal(stored.data.body, "یادداشت قدیمی");
+});
+
+test("REST upload with the same remoteId updates in place without a copy", async () => {
+  const env = makeEnv();
+  const first = await call(env, "POST", "/tasks", {
+    title: "کار", description: "نسخه ۱", remoteId: "fixed-id-1",
+  }, "test-token");
+  assert.equal(first.status, 201);
+  assert.equal(first.json.item.remote_id, "fixed-id-1");
+
+  const second = await call(env, "POST", "/tasks", {
+    title: "کار", description: "نسخه ۲", remoteId: "fixed-id-1",
+  }, "test-token");
+  assert.equal(second.status, 201);
+  assert.equal(second.json.item.remote_id, "fixed-id-1");
+  assert.equal(second.json.item.data.description, "نسخه ۲");
+
+  const itemKeys = Array.from(env.SYNC_KV.store.keys()).filter((k) => k.startsWith("item:"));
+  assert.deepEqual(itemKeys, ["item:fixed-id-1"]);
+  const pending = await call(env, "GET", "/pending", undefined, "test-token");
+  assert.equal(pending.json.items.length, 0);
+});
+
+test("MCP queue and REST permanent store stay separate", async () => {
+  const env = makeEnv();
+  const queued = await call(env, "POST", "/mcp", {
+    jsonrpc: "2.0", id: 1, method: "tools/call",
+    params: { name: "add_task", arguments: { title: "کار MCP" } },
+  }, "test-token");
+  assert.equal(queued.json.result.isError, false);
+  const stored = await call(env, "POST", "/tasks", { title: "کار آپلودی" }, "test-token");
+  assert.equal(stored.status, 201);
+
+  const pending = await call(env, "GET", "/pending", undefined, "test-token");
+  assert.equal(pending.json.items.length, 1);
+  assert.equal(pending.json.items[0].data.title, "کار MCP");
+});
+
+test("body larger than the byte limit is rejected with 413", async () => {
+  const env = makeEnv();
+  const big = JSON.stringify({ title: "x", body: "a".repeat(1000001) });
+  const r = await call(env, "POST", "/notes", big, "test-token");
+  assert.equal(r.status, 413);
+  assert.equal(r.json.error.code, "payload_too_large");
+});
+
+test("responses do not send a wildcard CORS header", async () => {
+  const env = makeEnv();
+  const res = await worker.fetch(new Request("http://local/health"), env);
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), null);
 });
 
 test("X-Device-Token header is also accepted", async () => {
