@@ -7,6 +7,8 @@ import ir.yaddasht.app.data.Priority
 import ir.yaddasht.app.data.Task
 import ir.yaddasht.app.reminder.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
@@ -22,14 +24,19 @@ data class SyncResult(
 /**
  * منطق سینک بین سرور و دیتابیس محلی:
  * ۱) اگر کاربر صریحاً آپلود موجودها را روشن کرده باشد، یادداشت/وظیفه‌های
- *    بدون remote_id اول روی سرور گذاشته می‌شوند و remote_id آن‌ها ثبت می‌شود.
+ *    بدون remote_id اول در مخزن دائمی سرور (item:<id>) گذاشته می‌شوند، نه در
+ *    صف pending؛ remote_id آن‌ها ثبت می‌شود و بعداً ack نمی‌شوند.
  * ۲) بعد pendingها گرفته می‌شوند؛ هر مورد فقط اگرremote_id آن در دیتابیس
  *    نباشد درج می‌شود (ایندکس یکتا + ABORT جلوی تکراری را می‌گیرد).
  * ۳) در پایان فقط مواردی که با موفقیت داخل دیتابیس هستند ack می‌شوند.
  */
 object SyncManager {
 
-    suspend fun syncNow(context: Context): SyncResult = withContext(Dispatchers.IO) {
+    // فقط یک سینک در هر لحظه؛ جلوی ساخت remote_id تکراری در آپلود هم‌زمان را می‌گیرد.
+    private val mutex = Mutex()
+
+    suspend fun syncNow(context: Context): SyncResult = mutex.withLock {
+        withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         if (!SyncSettings.isConfigured(appContext) || !SyncSettings.syncEnabled(appContext)) {
             return@withContext SyncResult(skipped = true)
@@ -150,6 +157,7 @@ object SyncManager {
             acked = ackIds.size,
             skipped = false
         )
+        }
     }
 
     /** برای صدازدن از WorkManager: خطای شبکه retry می‌خورد، بقیه خطاها failure. */
