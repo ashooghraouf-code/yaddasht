@@ -68,8 +68,14 @@ object FullBackup {
                             remoteId = rid
                         )
                         if (rid != null) {
-                            // مورد سینک‌شده تکراری وارد نمی‌شود.
-                            if (dao.noteByRemoteId(rid) == null) { dao.insertRemote(note); n++ }
+                            // اگر از قبل هست، محتوایش با نسخه بکاپ به‌روز می‌شود و کپی ساخته نمی‌شود.
+                            val existing = dao.noteByRemoteId(rid)
+                            if (existing != null) {
+                                dao.update(note.copy(id = existing.id))
+                            } else {
+                                dao.insertRemote(note)
+                            }
+                            n++
                         } else {
                             dao.insert(note); n++
                         }
@@ -93,7 +99,13 @@ object FullBackup {
                             remoteId = rid
                         )
                         if (rid != null) {
-                            if (taskDao.taskByRemoteId(rid) == null) { taskDao.insertRemote(task); t++ }
+                            val existing = taskDao.taskByRemoteId(rid)
+                            if (existing != null) {
+                                taskDao.update(task.copy(id = existing.id))
+                            } else {
+                                taskDao.insertRemote(task)
+                            }
+                            t++
                         } else {
                             taskDao.insert(task); t++
                         }
