@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -49,6 +50,7 @@ fun SyncSettingsDialog(onDismiss: () -> Unit) {
     var autoSync by remember { mutableStateOf(SyncSettings.syncEnabled(context)) }
     var uploadExisting by remember { mutableStateOf(SyncSettings.uploadExistingEnabled(context)) }
     var busy by remember { mutableStateOf(false) }
+    var urlError by remember { mutableStateOf<String?>(null) }
     var status by remember {
         mutableStateOf(
             SyncSettings.lastSyncAt(context).let { at ->
@@ -87,12 +89,25 @@ fun SyncSettingsDialog(onDismiss: () -> Unit) {
 
                 OutlinedTextField(
                     value = serverUrl,
-                    onValueChange = { serverUrl = it },
+                    onValueChange = {
+                        serverUrl = it
+                        urlError = null
+                    },
                     label = { Text("آدرس سرور") },
                     placeholder = { Text("https://yaddasht-sync.…workers.dev") },
                     singleLine = true,
+                    isError = urlError != null,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                val urlErr = urlError
+                if (urlErr != null) {
+                    Text(
+                        urlErr,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
 
                 Spacer(Modifier.height(8.dp))
 
@@ -140,8 +155,14 @@ fun SyncSettingsDialog(onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(
                 onClick = {
-                    persistAndSchedule()
-                    onDismiss()
+                    val err = SyncSettings.validateServerUrl(serverUrl)
+                    if (err != null) {
+                        urlError = err
+                    } else {
+                        urlError = null
+                        persistAndSchedule()
+                        onDismiss()
+                    }
                 }
             ) {
                 Text("ذخیره")
@@ -152,22 +173,28 @@ fun SyncSettingsDialog(onDismiss: () -> Unit) {
                 TextButton(
                     enabled = !busy,
                     onClick = {
-                        busy = true
-                        persistAndSchedule()
-                        scope.launch {
-                            try {
-                                val result = SyncManager.syncNow(context)
-                                status = if (result.skipped) {
-                                    "تنظیمات کامل نیست یا همگام‌سازی خودکار خاموش است."
-                                } else {
-                                    "انجام شد: ${result.downloadedNotes} یادداشت و " +
-                                        "${result.downloadedTasks} وظیفه دریافت شد" +
-                                        if (result.uploaded > 0) "، ${result.uploaded} مورد آپلود شد." else "."
+                        val err = SyncSettings.validateServerUrl(serverUrl)
+                        if (err != null) {
+                            urlError = err
+                        } else {
+                            urlError = null
+                            busy = true
+                            persistAndSchedule()
+                            scope.launch {
+                                try {
+                                    val result = SyncManager.syncNow(context)
+                                    status = if (result.skipped) {
+                                        "تنظیمات کامل نیست یا همگام‌سازی خودکار خاموش است."
+                                    } else {
+                                        "انجام شد: ${result.downloadedNotes} یادداشت و " +
+                                            "${result.downloadedTasks} وظیفه دریافت شد" +
+                                            if (result.uploaded > 0) "، ${result.uploaded} مورد آپلود شد." else "."
+                                    }
+                                } catch (e: Exception) {
+                                    status = "خطا در همگام‌سازی: ${e.message ?: "نامشخص"}"
                                 }
-                            } catch (e: Exception) {
-                                status = "خطا در همگام‌سازی: ${e.message ?: "نامشخص"}"
+                                busy = false
                             }
-                            busy = false
                         }
                     }
                 ) {
