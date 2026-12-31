@@ -18,9 +18,12 @@ data class PendingItem(
     val data: JSONObject
 )
 
+/** خطای غیرقابل‌تلاش مجدد (مثل توکن نامعتبر یا آدرس غلط)؛ SyncWorker آن را retry نمی‌کند. */
+class SyncFatalException(message: String) : Exception(message)
+
 /**
  * کلاینت ساده REST سرور سینک با HttpURLConnection (بدون وابستگی جدید).
- * همه فراخوانی‌ها روی Dispatchers.IO انجام می‌شوند و خطای HTTP به IOException تبدیل می‌شود.
+ * همه فراخوانی‌ها روی Dispatchers.IO انجام می‌شوند؛ خطای شبکه/۵xx به IOException تبدیل می‌شود.
  */
 object SyncClient {
 
@@ -95,11 +98,13 @@ object SyncClient {
 
     private fun request(context: Context, method: String, path: String, body: JSONObject?): JSONObject {
         val base = SyncSettings.serverUrl(context)
-        if (base.isBlank()) throw IOException("Sync server URL is not configured")
+        if (base.isBlank()) throw SyncFatalException("آدرس سرور همگام‌سازی تنظیم نشده است.")
+        SyncSettings.validateServerUrl(base)?.let { throw SyncFatalException(it) }
         val token = SyncSettings.deviceToken(context)
-        if (token.isBlank()) throw IOException("Sync device token is not configured")
+        if (token.isBlank()) throw SyncFatalException("توکن دستگاه همگام‌سازی تنظیم نشده است.")
 
-        val conn = (URL(base + path).openConnection() as HttpURLConnection).apply {
+        val conn = try {
+            (URL(base + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = TIMEOUT_MS
             readTimeout = TIMEOUT_MS
@@ -110,6 +115,9 @@ object SyncClient {
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
         }
+        } catch (e: Exception) {
+            throw SyncFatalException("آدرس سرور همگام‌سازی معتبر نیست.")
+        }
         try {
             if (body != null) {
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
@@ -118,7 +126,17 @@ object SyncClient {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.readBytes()?.toString(Charsets.UTF_8) ?: ""
             if (code !in 200..299) {
-                throw IOException("Sync server HTTP $code: ${text.take(200)}")
+                val detail = text.take(200)
+                // خطاهای 4xx (به‌جز 429) با تلاش دوباره درست نمی‌شوند.
+                if (code in 400..499 && code != 429) {
+                    val message = when (code) {
+                        401, 403 ->
+                            "سرور همگام‌سازی توکن دستگاه را نپذیرفت (HTTP $code). توکن DEVICE_TOKEN را بررسی کن."
+                        else -> "سرور همگام‌سازی درخواست را رد کرد (HTTP $code): $detail"
+                    }
+                    throw SyncFatalException(message)
+                }
+                throw IOException("Sync server HTTP $code: $detail")
             }
             if (text.isBlank()) return JSONObject()
             return JSONObject(text)
