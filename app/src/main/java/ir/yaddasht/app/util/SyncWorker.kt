@@ -27,6 +27,9 @@ class SyncWorker(
         } catch (_: IOException) {
             // شبکه نبود یا سرور جواب نداد؛ دفعه بعد دوباره تلاش شود.
             Result.retry()
+        } catch (_: SyncFatalException) {
+            // توکن نامعتبر یا آدرس غلط؛ تکرار بی‌پایان فایده ندارد.
+            Result.failure()
         } catch (_: Exception) {
             Result.failure()
         }
