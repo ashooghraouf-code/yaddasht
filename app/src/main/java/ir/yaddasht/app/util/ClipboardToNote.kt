@@ -100,6 +100,36 @@ object ClipboardToNote {
         }
     }
 
+    /** متن انتخاب‌شده از بیرون اپ (منوی انتخاب متن) را به‌صورت یادداشت جدید ذخیره می‌کند. */
+    suspend fun saveTextAsNote(context: Context, rawText: String): Boolean {
+        val app = context.applicationContext
+        val text = rawText.trim()
+        if (text.isEmpty()) return false
+
+        // همین متن اگر در کلیپ‌بورد هم باشد، هنگام بازشدن اپ دوباره یادداشت نشود.
+        prefs(app).edit().putString(KEY_LAST, text).apply()
+
+        val title = text.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.isNotEmpty() }
+            ?.take(40)
+            ?: "متن کپی‌شده"
+
+        return withContext(Dispatchers.IO) {
+            val dao = AppDatabase.get(app).dao()
+            val now = System.currentTimeMillis()
+            dao.insert(
+                Note(
+                    title = title,
+                    body = text,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+            true
+        }
+    }
+
     private fun readClipboardText(context: Context): String? {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
         val clip = try {

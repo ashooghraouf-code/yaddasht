@@ -1115,6 +1115,7 @@ fun EditorScreen(
                                 inkSoft = paperInkSoft,
                                 accent = paperAccent,
                                 onImageClick = { viewerImage = it },
+                                onDocumentClick = { openAttachment(context, it) },
                                 onShare = { shareAttachment(context, it) },
                                 onDelete = { att ->
                                     scope.launch(Dispatchers.IO) {
@@ -2039,6 +2040,7 @@ private fun AttachmentsSection(
     inkSoft: Color,
     accent: Color,
     onImageClick: (Attachment) -> Unit,
+    onDocumentClick: (Attachment) -> Unit,
     onShare: (Attachment) -> Unit,
     onDelete: (Attachment) -> Unit
 ) {
@@ -2124,6 +2126,7 @@ private fun AttachmentsSection(
                 .padding(vertical = 3.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(ink.copy(alpha = .05f))
+                .clickable { onDocumentClick(att) }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

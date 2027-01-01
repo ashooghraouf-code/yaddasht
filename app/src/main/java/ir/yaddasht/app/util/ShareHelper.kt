@@ -71,3 +71,27 @@ fun shareAttachment(context: Context, attachment: Attachment) {
         android.widget.Toast.makeText(context, "خطا در اشتراک‌گذاری: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
     }
 }
+
+// ✅ باز کردن ضمیمه (سند) با برنامهٔ مناسب گوشی
+fun openAttachment(context: Context, attachment: Attachment) {
+    val file = File(attachment.filePath)
+    if (!file.exists()) {
+        android.widget.Toast.makeText(context, "فایل یافت نشد", android.widget.Toast.LENGTH_SHORT).show()
+        return
+    }
+    try {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        var mime = attachment.mimeType.ifBlank { guessMimeType(file.name) }
+        if (mime == "application/octet-stream") mime = guessMimeType(file.name)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (e: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(context, "برنامه‌ای برای باز کردن این فایل نصب نیست", android.widget.Toast.LENGTH_LONG).show()
+    } catch (e: Exception) {
+        android.widget.Toast.makeText(context, "خطا در باز کردن فایل: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+    }
+}
