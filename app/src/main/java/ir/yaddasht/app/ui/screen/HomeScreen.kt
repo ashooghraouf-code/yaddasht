@@ -2382,13 +2382,13 @@ private fun HomeHeader(
                     Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Saffron),
+                        .background(Color(0xFFFFF6DB)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_launcher_foreground),
                         contentDescription = "راهنمای چراغ راه",
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier.size(30.dp),
                         tint = Color.Unspecified
                     )
                 }
@@ -2471,13 +2471,13 @@ private fun AppGuideDialog(
                     Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(Saffron),
+                        .background(Color(0xFFFFF6DB)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_launcher_foreground),
                         contentDescription = null,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(26.dp),
                         tint = Color.Unspecified
                     )
                 }
@@ -2509,6 +2509,10 @@ private fun AppGuideDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 GuideRow("📝", "یادداشت‌ها", "دفترچهٔ بی‌نهایت؛ کاغذ رنگی و طرح‌دار، قفلِ رمز با کد بازیابی، چک‌لیست، دیکتهٔ مداوم، ضمیمهٔ عکس/صدا/فایل، و خروجی PDF/Word/عکس/JSON.")
+                GuideRow("📋", "کپی در چراغ راه", "هر متنی را در پیامک یا برنامه‌های دیگر انتخاب کنید و «کپی در چراغ راه» را بزنید؛ متن مستقیم به‌صورت یادداشت جدید ذخیره می‌شود (مثلاً کد پیامک).")
+                GuideRow("🔗", "اشتراک‌گذاری", "از منوی اشتراکِ هر برنامه می‌توانید متن، عکس یا ویدیو (تکی یا چندتایی) را با «ذخیره در چراغ راه» بفرستید تا یادداشت تازه ساخته شود؛ نوشتهٔ همراه، متنِ همان یادداشت می‌شود.")
+                GuideRow("🖼️", "ویرایش عکس", "هنگام افزودن عکس می‌توانید بچرخانید، برش آزاد یا نسبت آماده را با جای قابل‌جابه‌جایی انتخاب کنید و اندازهٔ دلخواه (عرض/ارتفاع) بدهید؛ پیش‌نمایش زنده و خروجیِ آماده با ابعاد و حجم نمایش داده می‌شود و اصل عکس تغییری نمی‌کند.")
+                GuideRow("📎", "باز کردن ضمیمه‌ها", "با لمس هر ضمیمهٔ PDF، Word یا فایل دیگر، محتوا همان‌جا با برنامهٔ مناسب باز می‌شود؛ عکس هم تمام‌صفحه نمایش داده می‌شود و دکمهٔ ارسال/حذف هم کنارش هست.")
                 GuideRow("✅", "وظیفه", "لیست کارها با سررسید و ساعت، اولویت، یادآورِ چندمرحله‌ای و تیکِ انجام.")
                 GuideRow("📅", "تقویم", "تقویم جلالی با تعطیلات رسمی و اعیاد قمری، نمایش هم‌زمان میلادی، و چیدمان یادآور/وظیفه روی روزها.")
                 GuideRow("📌", "تابلو", "بومِ نامحدود؛ یادداشت و عکس را بچسبان، جابه‌جا/چرخش/زوم بده، با 🔗 به هم وصل کن و خروجی PDF/PNG با کیفیت چاپ بگیر.")
@@ -2522,7 +2526,7 @@ private fun AppGuideDialog(
                 Spacer(Modifier.height(4.dp))
 
                 Text(
-                    "نکته: با لمسِ لوگوی بالای صفحه، همین راهنما باز می‌شود.",
+                    "نکته: با لمسِ آیکون فانوس بالای صفحه، همین راهنما باز می‌شود.",
                     color = muted,
                     fontSize = 11.sp
                 )

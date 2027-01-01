@@ -1,8 +1,53 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#0D2B26"
-        android:pathData="M54,26 C60,38 68,46 68,58 C68,66 62,72 54,72 C46,72 40,66 40,58 C40,46 48,38 54,26 Z" />
-    <path android:fillColor="#F2A93B"
-        android:pathData="M54,58 m-5,0 a5,5 0 1,1 10,0 a5,5 0 1,1 -10,0" />
+    <!-- short black rays around the lantern -->
+    <path android:strokeColor="#111111" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M13,52 L24,52" />
+    <path android:strokeColor="#111111" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M84,52 L95,52" />
+    <path android:strokeColor="#111111" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M23,29 L31,38" />
+    <path android:strokeColor="#111111" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M85,29 L77,38" />
+    <path android:strokeColor="#111111" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M38,15 L43,25" />
+    <path android:strokeColor="#111111" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M70,15 L65,25" />
+    <path android:strokeColor="#111111" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M25,75 L33,68" />
+    <path android:strokeColor="#111111" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M83,75 L75,68" />
+    <!-- top knob and chimney cap -->
+    <path android:fillColor="#111111"
+        android:pathData="M54,15 a4.5,4.5 0 1,1 -0.1,0 Z" />
+    <path android:fillColor="#111111"
+        android:pathData="M44,22 L64,22 L60,32 L48,32 Z" />
+    <path android:fillColor="#111111"
+        android:pathData="M42,32 L66,32 L66,38 L42,38 Z" />
+    <!-- warm yellow glass with black outline -->
+    <path android:fillColor="#FFC21C" android:strokeColor="#111111" android:strokeWidth="3.5"
+        android:pathData="M42,38 C42,51 44,61 46,67 L62,67 C64,61 66,51 66,38 Z" />
+    <!-- bright flame core -->
+    <path android:fillColor="#FFE27A"
+        android:pathData="M54,44 a6.5,9.5 0 1,1 -0.1,0 Z" />
+    <path android:fillColor="#FFF6C9"
+        android:pathData="M54,53 a3.5,5.5 0 1,1 -0.1,0 Z" />
+    <!-- cross wires -->
+    <path android:strokeColor="#111111" android:strokeAlpha="0.65" android:strokeWidth="2.2" android:strokeLineCap="round"
+        android:pathData="M45,42 L63,66" />
+    <path android:strokeColor="#111111" android:strokeAlpha="0.65" android:strokeWidth="2.2" android:strokeLineCap="round"
+        android:pathData="M63,42 L45,66" />
+    <!-- side frame arms -->
+    <path android:fillColor="#111111"
+        android:pathData="M36,38 L42,38 L42,66 L47,72 L37,72 Z" />
+    <path android:fillColor="#111111"
+        android:pathData="M72,38 L66,38 L66,66 L61,72 L71,72 Z" />
+    <!-- bottom band, base and foot -->
+    <path android:fillColor="#111111"
+        android:pathData="M39,66 L69,66 L69,72 L39,72 Z" />
+    <path android:fillColor="#111111"
+        android:pathData="M37,72 L71,72 L65,90 L43,90 Z" />
+    <path android:fillColor="#111111"
+        android:pathData="M41,90 L67,90 L67,96 L41,96 Z" />
 </vector>
