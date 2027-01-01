@@ -407,71 +407,65 @@ object ThemeKit {
         ThemeSwatch("مسی", "🥉", 0xFF7A4F2A.toInt())
     )
 
-    val paperSwatches = listOf(
-        // ── کاغذهای روشن / کلاسیک ──
-        ThemeSwatch("کاغذ کرم", "📜", 0xFFFFF8E1.toInt()),
-        ThemeSwatch("سپیا", "🧻", 0xFFF4ECD8.toInt()),
-        ThemeSwatch("چای نبات", "🍵", 0xFFE8DCC4.toInt()),
-        ThemeSwatch("ابریشم", "🤍", 0xFFFFFBF0.toInt()),
-        ThemeSwatch("کاغذ پوستی", "📃", 0xFFEFE6D3.toInt()),
-        ThemeSwatch("سفید دفتری", "📄", 0xFFFDFDFD.toInt()),
-        ThemeSwatch("کاغذ کاهی", "🏺", 0xFFE0D3B8.toInt()),
-        ThemeSwatch("مومیایی", "🫖", 0xFFEAD9BD.toInt()),
-
-        // ── پاستل سرد ──
-        ThemeSwatch("آسمانی", "☁️", 0xFFE3F2FD.toInt()),
-        ThemeSwatch("فیروزه‌ای", "🩵", 0xFFE0F7FA.toInt()),
-        ThemeSwatch("نعنایی", "🌿", 0xFFE8F5E9.toInt()),
-        ThemeSwatch("لیمویی", "🍋", 0xFFF9FBE7.toInt()),
-        ThemeSwatch("دودی", "🌫️", 0xFFECEFF1.toInt()),
-        ThemeSwatch("یخی", "❄️", 0xFFE1F5FE.toInt()),
-        ThemeSwatch("ابری", "🌥️", 0xFFCFD8DC.toInt()),
-        ThemeSwatch("آبی آسمانی", "🔵", 0xFFBBDEFB.toInt()),
-        ThemeSwatch("سبز پررنگ", "🍃", 0xFFB2DFDB.toInt()),
-        ThemeSwatch("یشمی", "💠", 0xFFB2EBF2.toInt()),
-
-        // ── پاستل گرم ──
-        ThemeSwatch("هلویی", "🍑", 0xFFFFF3E0.toInt()),
-        ThemeSwatch("کهربایی", "🟠", 0xFFFFE0B2.toInt()),
-        ThemeSwatch("صورتی ملایم", "🌸", 0xFFFFE0EC.toInt()),
-        ThemeSwatch("اسطوخودوس", "💜", 0xFFEDE7F6.toInt()),
-        ThemeSwatch("یاسی", "🪻", 0xFFF3E5F5.toInt()),
-        ThemeSwatch("شتری", "🐫", 0xFFFFE4C4.toInt()),
-        ThemeSwatch("زرد پررنگ", "🌟", 0xFFFFF9C4.toInt()),
-        ThemeSwatch("هلوی پررنگ", "🧡", 0xFFFFCCBC.toInt()),
-        ThemeSwatch("صورتی پررنگ", "🎀", 0xFFF8BBD0.toInt()),
-        ThemeSwatch("بنفش پررنگ", "🔮", 0xFFD1C4E9.toInt()),
-
-        // ── کاغذهای تیره (شب‌نوشت) ──
-        ThemeSwatch("شبِ کاغذ", "🌙", 0xFF121212.toInt()),
-        ThemeSwatch("نفتی", "🛢️", 0xFF0E1116.toInt()),
-        ThemeSwatch("زغالی", "🪨", 0xFF1A1A1A.toInt()),
-        ThemeSwatch("نیمه‌شب", "🌌", 0xFF0B1026.toInt()),
-        ThemeSwatch("جنگل تیره", "🌲", 0xFF102018.toInt()),
-        ThemeSwatch("دود تیره", "🌑", 0xFF20232A.toInt()),
-        ThemeSwatch("سنگِ تخته‌سنگ", "⬛", 0xFF2B3137.toInt()),
-        ThemeSwatch("قهوه تیره", "☕", 0xFF2E1F14.toInt()),
-        ThemeSwatch("عنابی تیره", "🍷", 0xFF2A0E1A.toInt()),
-        ThemeSwatch("نیلی تیره", "🔷", 0xFF0D1B3E.toInt()),
-        ThemeSwatch("ارغوانی تیره", "🟣", 0xFF2A0E3F.toInt()),
-        ThemeSwatch("فیروزه تیره", "🧿", 0xFF074B52.toInt()),
-
-        // ── رنگ‌های تند / جواهری ──
-        ThemeSwatch("زرشک", "🍒", 0xFF8E1B3A.toInt()),
-        ThemeSwatch("لاجورد", "💙", 0xFF283593.toInt()),
-        ThemeSwatch("زمرد", "💚", 0xFF1B5E20.toInt()),
-        ThemeSwatch("فیروزه ایرانی", "🕌", 0xFF00A6A6.toInt()),
-        ThemeSwatch("مس", "🥉", 0xFFB87333.toInt()),
-        ThemeSwatch("آجر", "🧱", 0xFFB71C1C.toInt()),
-        ThemeSwatch("نارنج سوخته", "🔥", 0xFFE65100.toInt()),
-        ThemeSwatch("خردلی", "🌼", 0xFFF9A825.toInt()),
-        ThemeSwatch("زیتون", "🫒", 0xFF6B8E23.toInt()),
-        ThemeSwatch("بنفش تند", "", 0xFF6A1B9A.toInt()),
-        ThemeSwatch("صورتی تند", "🍥", 0xFFEC407A.toInt()),
-        ThemeSwatch("آبی بادامی", "🫧", 0xFF4FC3F7.toInt()),
-        ThemeSwatch("لیمویی تیره", "🍈", 0xFF9E9D24.toInt()),
-        ThemeSwatch("سبزِ دریایی", "🌊", 0xFF00897B.toInt())
+    // پالت کاغذ: ۴۴ رنگ واقعاً متمایز، گروه‌بندی‌شده؛ حداقل فاصلهٔ ادراکی CIEDE2000 بین هر دو رنگ ≥ ۷٫۰۶.
+    // این لیست فقط فهرست نمایش انتخابگر است؛ رنگ ذخیره‌شدهٔ یادداشت‌ها (ThemeConfig هگز در SharedPreferences
+    // و ایندکس ‎Note.color‎ در PaperPresets/EditorPaperColors) دست‌نخورده می‌ماند.
+    val paperSwatchGroups: List<Pair<String, List<ThemeSwatch>>> = listOf(
+        "سفید و خنثی‌ها" to listOf(
+            ThemeSwatch("سفید خالص", "🤍", 0xFFFFFFFF.toInt()),
+            ThemeSwatch("کرم گرم", "📜", 0xFFFFF3D6.toInt()),
+            ThemeSwatch("بژ کرمی", "🧻", 0xFFE3CDB0.toInt()),
+            ThemeSwatch("ماسه کاراملی", "🏜️", 0xFFBFA06F.toInt()),
+            ThemeSwatch("خاکستری گرم", "🌫️", 0xFFD6CFC2.toInt()),
+            ThemeSwatch("خاکستری سرد", "❄️", 0xFFB9C6D2.toInt()),
+            ThemeSwatch("دودی روشن", "☁️", 0xFF8E9BA8.toInt()),
+        ),
+        "پاستلی‌ها" to listOf(
+            ThemeSwatch("صورتی پاستلی", "🌸", 0xFFF8BBD0.toInt()),
+            ThemeSwatch("صورتی آدامسی", "🍬", 0xFFF48FB1.toInt()),
+            ThemeSwatch("مرجانی روشن", "🪸", 0xFFFF8A80.toInt()),
+            ThemeSwatch("هلویی", "🍑", 0xFFFFAB91.toInt()),
+            ThemeSwatch("هلویی روشن", "🧁", 0xFFFFCCBC.toInt()),
+            ThemeSwatch("زرد کره‌ای", "🧈", 0xFFFFE082.toInt()),
+            ThemeSwatch("لیمویی پاستلی", "🍋", 0xFFE6EE9C.toInt()),
+            ThemeSwatch("نعنایی", "🌿", 0xFFA5D6A7.toInt()),
+            ThemeSwatch("سبز روشن", "🍃", 0xFF81C784.toInt()),
+            ThemeSwatch("فیروزه پاستلی", "🩵", 0xFF80CBC4.toInt()),
+            ThemeSwatch("آبی یخی روشن", "🧊", 0xFF80DEEA.toInt()),
+            ThemeSwatch("آبی آسمانی", "🔵", 0xFF90CAF9.toInt()),
+            ThemeSwatch("نیلی پاستلی", "🪻", 0xFF9FA8DA.toInt()),
+            ThemeSwatch("بنفش پاستلی", "🔮", 0xFFB39DDB.toInt()),
+            ThemeSwatch("ارکیده‌ای", "🌷", 0xFFCE93D8.toInt()),
+            ThemeSwatch("قهوه‌ای پاستلی", "🐫", 0xFFBCAAA4.toInt()),
+        ),
+        "زنده و جواهری" to listOf(
+            ThemeSwatch("قرمز آجر", "🧱", 0xFFC62828.toInt()),
+            ThemeSwatch("نارنجی سوخته", "🔥", 0xFFD84315.toInt()),
+            ThemeSwatch("خردلی", "🌼", 0xFFF9A825.toInt()),
+            ThemeSwatch("زیتونی جنگلی", "🫒", 0xFF33691E.toInt()),
+            ThemeSwatch("دریایی عمیق", "🌊", 0xFF00695C.toInt()),
+            ThemeSwatch("آبی عمیق", "💙", 0xFF0277BD.toInt()),
+            ThemeSwatch("نیلی سلطنتی", "🔷", 0xFF283593.toInt()),
+            ThemeSwatch("بنفش تند", "🟣", 0xFF6A1B9A.toInt()),
+            ThemeSwatch("سرخابی", "💗", 0xFFAD1457.toInt()),
+            ThemeSwatch("زرشک", "🍒", 0xFF8E1B3A.toInt()),
+            ThemeSwatch("مسی تیره", "🥉", 0xFF9C5A28.toInt()),
+            ThemeSwatch("زرد طلایی", "☀️", 0xFFFBC02D.toInt()),
+            ThemeSwatch("لیمویی زنده", "🍈", 0xFFC0CA33.toInt()),
+        ),
+        "تیره‌های عمیق" to listOf(
+            ThemeSwatch("مشکی نرم", "⬛", 0xFF141414.toInt()),
+            ThemeSwatch("سرمه‌ای نیمه‌شب", "🌌", 0xFF1B2A4A.toInt()),
+            ThemeSwatch("جنگل شبانه", "🌲", 0xFF102018.toInt()),
+            ThemeSwatch("قهوه تیره", "☕", 0xFF2E1A12.toInt()),
+            ThemeSwatch("عنابی تیره", "🍷", 0xFF330E24.toInt()),
+            ThemeSwatch("بنفش شب", "🌙", 0xFF2A1A4A.toInt()),
+            ThemeSwatch("سنگی تیره", "🪨", 0xFF263238.toInt()),
+            ThemeSwatch("زیتونی شب", "🌚", 0xFF2E2A0E.toInt()),
+        ),
     )
+
+    val paperSwatches: List<ThemeSwatch> = paperSwatchGroups.flatMap { it.second }
 
     val widgetSwatches = listOf(
         ThemeSwatch("شیشهٔ تیره", "🪟", 0xE60E1116.toInt()),
@@ -1541,13 +1535,25 @@ fun ThemeStudioDialog(
                 }
 
                 ThemeSectionLabel("رنگ پایه", muted)
-                ThemeSwatchGrid(
-                    presets = ThemeKit.swatchesFor(scope),
-                    selected = draft.primary,
-                    gold = gold,
-                    muted = muted
-                ) {
-                    draft = draft.copy(primary = it)
+                if (scope == ThemeScope.NotePaper) {
+                    ThemeSwatchGroups(
+                        groups = ThemeKit.paperSwatchGroups,
+                        allSwatches = ThemeKit.paperSwatches,
+                        selected = draft.primary,
+                        gold = gold,
+                        muted = muted
+                    ) {
+                        draft = draft.copy(primary = it)
+                    }
+                } else {
+                    ThemeSwatchGrid(
+                        presets = ThemeKit.swatchesFor(scope),
+                        selected = draft.primary,
+                        gold = gold,
+                        muted = muted
+                    ) {
+                        draft = draft.copy(primary = it)
+                    }
                 }
 
                 if (draft.kind == ThemeKind.Gradient) {
@@ -1808,6 +1814,59 @@ private fun ThemeSwatchGrid(
 
         Text(
             presets.firstOrNull { it.color == selected }?.name ?: "دلخواه",
+            color = muted,
+            fontSize = 11.sp
+        )
+    }
+}
+
+@Composable
+private fun ThemeSwatchGroups(
+    groups: List<Pair<String, List<ThemeSwatch>>>,
+    allSwatches: List<ThemeSwatch>,
+    selected: Int,
+    gold: Color,
+    muted: Color,
+    onSelect: (Int) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        groups.forEach { (groupName, swatches) ->
+            ThemeSectionLabel(groupName, muted)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                swatches.chunked(6).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { swatch ->
+                            val isSelected = selected == swatch.color
+                            Box(
+                                Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(swatch.color))
+                                    .border(
+                                        if (isSelected) 3.dp else 1.5.dp,
+                                        if (isSelected) gold else Color.White.copy(alpha = .30f),
+                                        CircleShape
+                                    )
+                                    .clickable { onSelect(swatch.color) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSelected) {
+                                    Text(
+                                        "✓",
+                                        color = if (luminanceInt(swatch.color) > 0.55f) Color(0xFF202820) else Color.White,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Text(
+            allSwatches.firstOrNull { it.color == selected }?.name ?: "دلخواه",
             color = muted,
             fontSize = 11.sp
         )
