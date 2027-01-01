@@ -8,7 +8,7 @@
 
 import {
   HttpError, jsonResponse, errorResponse, requireAuth, parseJsonBody,
-  createPending, createItem, listPending, ackPending,
+  createPending, createItem, getItem, listItems, listPending, ackPending,
 } from "./store.js";
 import { normalizeNote, normalizeTask, pick } from "./normalize.js";
 
@@ -163,7 +163,10 @@ export default {
         if (method !== "GET") return errorResponse(405, "method_not_allowed", "Use GET");
         return jsonResponse({
           ok: true, service: SERVICE, version: VERSION,
-          endpoints: ["GET /health", "POST /mcp", "GET /pending", "POST /ack", "POST /notes", "POST /tasks"],
+          endpoints: [
+            "GET /health", "POST /mcp", "GET /pending", "POST /ack",
+            "POST /notes", "POST /tasks", "GET /items", "GET /items/{remoteId}",
+          ],
         });
       }
 
@@ -194,6 +197,27 @@ export default {
         }
         const acked = await ackPending(env, ids);
         return jsonResponse({ ok: true, acked: acked.length, remote_ids: acked });
+      }
+
+      if (pathname === "/items") {
+        if (method !== "GET") return errorResponse(405, "method_not_allowed", "Use GET");
+        requireAuth(request, env);
+        const items = await listItems(env, url.searchParams.get("limit"));
+        return jsonResponse({ ok: true, items: items });
+      }
+
+      if (pathname.startsWith("/items/")) {
+        if (method !== "GET") return errorResponse(405, "method_not_allowed", "Use GET");
+        requireAuth(request, env);
+        let id;
+        try {
+          id = decodeURIComponent(pathname.slice("/items/".length));
+        } catch (e) {
+          throw new HttpError(400, "invalid_field", "remoteId is not valid");
+        }
+        const item = await getItem(env, id);
+        if (!item) return errorResponse(404, "not_found", "Item not found");
+        return jsonResponse({ ok: true, item: item });
       }
 
       if (pathname === "/notes" || pathname === "/tasks") {
