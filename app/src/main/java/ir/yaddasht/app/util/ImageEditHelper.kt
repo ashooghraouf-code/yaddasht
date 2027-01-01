@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Rect
 import android.media.ExifInterface
 import java.io.File
 import java.io.FileOutputStream
@@ -13,12 +14,32 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** مشخصات ویرایش عکس؛ همهٔ عملیات روی کپی انجام می‌شود و فایل مبدأ دست‌نخورده می‌ماند. */
+/**
+ * مشخصات ویرایش عکس؛ همهٔ عملیات روی کپی انجام می‌شود و فایل مبدأ دست‌نخورده می‌ماند.
+ *
+ * - [cropAspect] نسبت آمادهٔ برش است (مثلاً 1f برای ۱:۱) و قاب با مرکز
+ *   ([cropCenterX] ،[cropCenterY]) در بازهٔ ۰ تا ۱ روی عکس جابه‌جا می‌شود.
+ * - اگر [useFreeCrop] روشن باشد، برش آزاد با کسرهای [freeCropWidthFraction] و
+ *   [freeCropHeightFraction] از عرض/ارتفاع عکس و همان مرکز ساخته می‌شود.
+ * - [targetWidth] / [targetHeight] اندازهٔ دلخواه خروجی است؛ اگر فقط یکی داده شود،
+ *   ضلع دیگر متناسب حفظ می‌شود. اگر هیچ‌کدام داده نشوند، [maxDimension] (بیشینهٔ ضلع،
+ *   بدون بزرگ‌نمایی) اعمال می‌شود و ۰ یعنی اندازهٔ اصلی.
+ */
 data class ImageEditSpec(
     val rotationDegrees: Int = 0,
     val cropAspect: Float? = null,
-    val maxDimension: Int = 0
-)
+    val cropCenterX: Float = 0.5f,
+    val cropCenterY: Float = 0.5f,
+    val useFreeCrop: Boolean = false,
+    val freeCropWidthFraction: Float = 1f,
+    val freeCropHeightFraction: Float = 1f,
+    val maxDimension: Int = 0,
+    val targetWidth: Int = 0,
+    val targetHeight: Int = 0
+) {
+    val isCropActive: Boolean
+        get() = useFreeCrop || (cropAspect != null && cropAspect > 0f && !cropAspect.isNaN())
+}
 
 object ImageEditHelper {
 
@@ -37,6 +58,118 @@ object ImageEditHelper {
         } catch (e: Exception) {
             0
         }
+    }
+
+    /** ابعاد عکس پس از اصلاح جهت EXIF (قبل از چرخش دستی کاربر)؛ در خطا (۰،۰). */
+    fun sourceDimensions(source: File): Pair<Int, Int> {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(source.absolutePath, bounds)
+            val w = bounds.outWidth
+            val h = bounds.outHeight
+            if (w <= 0 || h <= 0) {
+                0 to 0
+            } else if (orientationDegrees(source) % 180 != 0) {
+                h to w
+            } else {
+                w to h
+            }
+        } catch (e: Exception) {
+            0 to 0
+        }
+    }
+
+    /** ابعاد واقعی یک فایل تصویری بدون خواندن کامل آن؛ در خطا (۰،۰). */
+    fun fileDimensions(file: File): Pair<Int, Int> {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            bounds.outWidth to bounds.outHeight
+        } catch (e: Exception) {
+            0 to 0
+        }
+    }
+
+    /**
+     * نسخهٔ نرمال‌شدهٔ عکس (با جهت درست EXIF) برای پیش‌نمایش زنده با بیشینهٔ ضلع
+     * [maxDim] برمی‌گرداند؛ در خطا null. مالکیت بیت‌مپ برگشتی با صدازننده است.
+     */
+    fun loadNormalizedBitmap(source: File, maxDim: Int): Bitmap? {
+        if (!source.exists() || source.length() == 0L) return null
+        return try {
+            val bmp = decodeSampled(source, maxDim) ?: return null
+            val fixed = rotate(bmp, orientationDegrees(source))
+            if (fixed !== bmp) bmp.recycle()
+            fixed
+        } catch (e: Exception) {
+            null
+        } catch (e: OutOfMemoryError) {
+            null
+        }
+    }
+
+    /** چرخش بیت‌مپ برای پیش‌نمایش؛ اگر چرخش صفر باشد همان بیت‌مپ برمی‌گردد. */
+    fun rotateForPreview(bitmap: Bitmap, degrees: Int): Bitmap = rotate(bitmap, degrees)
+
+    /**
+     * مستطیل برش روی عکسی با ابعاد [srcW]×[srcH] (پس از چرخش) بر اساس مشخصات؛
+     * هم پیش‌نمایش و هم خروجی نهایی از همین تابع استفاده می‌کنند تا دقیقاً یکی باشند.
+     */
+    fun computeCropRect(srcW: Int, srcH: Int, spec: ImageEditSpec): Rect {
+        if (srcW <= 0 || srcH <= 0) return Rect(0, 0, 0, 0)
+        if (!spec.isCropActive) return Rect(0, 0, srcW, srcH)
+
+        val cw: Int
+        val ch: Int
+        if (spec.useFreeCrop) {
+            cw = (srcW * spec.freeCropWidthFraction.coerceIn(0.05f, 1f)).roundToInt()
+            ch = (srcH * spec.freeCropHeightFraction.coerceIn(0.05f, 1f)).roundToInt()
+        } else {
+            val aspect = spec.cropAspect ?: return Rect(0, 0, srcW, srcH)
+            val current = srcW.toFloat() / srcH.toFloat()
+            if (current > aspect) {
+                ch = srcH
+                cw = (srcH * aspect).roundToInt()
+            } else {
+                cw = srcW
+                ch = (srcW / aspect).roundToInt()
+            }
+        }
+        val width = cw.coerceIn(1, srcW)
+        val height = ch.coerceIn(1, srcH)
+        val cx = spec.cropCenterX.coerceIn(0f, 1f)
+        val cy = spec.cropCenterY.coerceIn(0f, 1f)
+        val x = (srcW * cx - width / 2f).roundToInt().coerceIn(0, srcW - width)
+        val y = (srcH * cy - height / 2f).roundToInt().coerceIn(0, srcH - height)
+        return Rect(x, y, x + width, y + height)
+    }
+
+    /** ابعاد خروجی پس از برش و تغییر اندازه، برای نمایش زنده به کاربر. */
+    fun outputDimensions(srcW: Int, srcH: Int, spec: ImageEditSpec): Pair<Int, Int> {
+        if (srcW <= 0 || srcH <= 0) return 0 to 0
+        val crop = computeCropRect(srcW, srcH, spec)
+        return resizedDimensions(crop.width(), crop.height(), spec)
+    }
+
+    private fun resizedDimensions(w: Int, h: Int, spec: ImageEditSpec): Pair<Int, Int> {
+        if (w <= 0 || h <= 0) return 0 to 0
+        val tw = spec.targetWidth
+        val th = spec.targetHeight
+        if (tw > 0 && th > 0) return tw to th
+        if (tw > 0) {
+            return tw to max(1, (h.toFloat() * tw.toFloat() / w.toFloat()).roundToInt())
+        }
+        if (th > 0) {
+            return max(1, (w.toFloat() * th.toFloat() / h.toFloat()).roundToInt()) to th
+        }
+        if (spec.maxDimension > 0) {
+            val largest = max(w, h)
+            if (largest > spec.maxDimension) {
+                val scale = spec.maxDimension.toFloat() / largest.toFloat()
+                return max(1, (w * scale).roundToInt()) to max(1, (h * scale).roundToInt())
+            }
+        }
+        return w to h
     }
 
     /**
@@ -68,15 +201,23 @@ object ImageEditHelper {
             bmp = rotated
             bitmap = bmp
 
-            spec.cropAspect?.let { aspect ->
-                val cropped = centerCropToAspect(bmp, aspect)
-                if (cropped !== bmp) bmp.recycle()
-                bmp = cropped
-                bitmap = bmp
+            if (spec.isCropActive) {
+                val rect = computeCropRect(bmp.width, bmp.height, spec)
+                if (rect.width() > 0 && rect.height() > 0 &&
+                    (rect.left > 0 || rect.top > 0 || rect.width() != bmp.width || rect.height() != bmp.height)
+                ) {
+                    val cropped = Bitmap.createBitmap(bmp, rect.left, rect.top, rect.width(), rect.height())
+                    if (cropped !== bmp) bmp.recycle()
+                    bmp = cropped
+                    bitmap = bmp
+                }
             }
 
-            if (spec.maxDimension > 0) {
-                val resized = scaleDown(bmp, spec.maxDimension)
+            val target = resizedDimensions(bmp.width, bmp.height, spec)
+            if (target.first > 0 && target.second > 0 &&
+                (target.first != bmp.width || target.second != bmp.height)
+            ) {
+                val resized = Bitmap.createScaledBitmap(bmp, target.first, target.second, true)
                 if (resized !== bmp) bmp.recycle()
                 bmp = resized
                 bitmap = bmp
