@@ -1047,6 +1047,23 @@ fun HomeScreen(
                                 computeHolidayDays(jy = calJy, jm = calJm)
                             }
 
+                            val occasionsByDay = remember(calJy, calJm) {
+                                val occMap = mutableMapOf<Int, List<CalendarOccasion>>()
+                                val lenM = monthLen(jy = calJy, jm = calJm)
+                                for (d in 1..lenM) {
+                                    val millisD = jalaliMillis(jy = calJy, jm = calJm, jd = d, hour = 12)
+                                    val hijriD = iranHijri(millisD)
+                                    val calD = Calendar.getInstance()
+                                    calD.timeInMillis = millisD
+                                    val lastSafarD = hijriD.first == 2 && iranHijri(millisD + DAY_MS).first == 3
+                                    val occD = CalendarOccasions.forDay(
+                                        calJy, calJm, d, hijriD.first, hijriD.second, lastSafarD
+                                    )
+                                    if (occD.isNotEmpty()) occMap[d] = occD
+                                }
+                                occMap
+                            }
+
                             Column(
                                 Modifier
                                     .fillMaxSize()
@@ -1100,6 +1117,19 @@ fun HomeScreen(
                                             fontSize = 10.sp,
                                             color = onBgMuted
                                         )
+
+                                        TextButton(onClick = {
+                                            calJy = today.first
+                                            calJm = today.second
+                                            calDay = today.third
+                                        }) {
+                                            Text(
+                                                "امروز 📍",
+                                                fontSize = 11.sp,
+                                                color = onBgAccent,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
 
                                     IconButton(onClick = {
@@ -1184,7 +1214,7 @@ fun HomeScreen(
                                                 Box(
                                                     Modifier
                                                         .weight(1f)
-                                                        .height(72.dp)
+                                                        .height(88.dp)
                                                         .clip(RoundedCornerShape(12.dp))
                                                         .background(if (isSel) DeepGreenSoft else Color.Transparent)
                                                         .border(
@@ -1193,16 +1223,7 @@ fun HomeScreen(
                                                             shape = RoundedCornerShape(12.dp)
                                                         )
                                                         .combinedClickable(
-                                                            onClick = {
-                                                                calDay = d
-                                                                newTaskOnDate = jalaliMillis(
-                                                                    jy = calJy,
-                                                                    jm = calJm,
-                                                                    jd = d,
-                                                                    hour = 0
-                                                                )
-                                                                showAddTask = true
-                                                            },
+                                                            onClick = { calDay = d },
                                                             onLongClick = {
                                                                 calDay = d
                                                                 newTaskOnDate = jalaliMillis(
@@ -1237,6 +1258,31 @@ fun HomeScreen(
                                                                 FontWeight.Normal
                                                             }
                                                         )
+
+                                                        val firstOcc = occasionsByDay[d].orEmpty().firstOrNull()
+                                                        if (firstOcc != null) {
+                                                            Text(
+                                                                firstOcc.shortTitle,
+                                                                fontSize = 8.sp,
+                                                                lineHeight = 10.sp,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                color = if (isSel) {
+                                                                    PaperWhite
+                                                                } else if (firstOcc.isHoliday) {
+                                                                    HOLIDAY_RED
+                                                                } else {
+                                                                    onBgAccent
+                                                                },
+                                                                fontWeight = if (firstOcc.isHoliday) {
+                                                                    FontWeight.Bold
+                                                                } else {
+                                                                    FontWeight.Normal
+                                                                },
+                                                                textAlign = TextAlign.Center,
+                                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp)
+                                                            )
+                                                        }
 
                                                         val taskItems = dayItems.filter { it.first.startsWith("task:") }
                                                         val noteItems = dayItems.filter { it.first.startsWith("note:") }
@@ -1346,6 +1392,124 @@ fun HomeScreen(
 
                                 Spacer(Modifier.height(6.dp))
 
+                                val selOccasions = occasionsByDay[calDay].orEmpty()
+                                val selMillis = jalaliMillis(jy = calJy, jm = calJm, jd = calDay, hour = 12)
+                                val selCal = Calendar.getInstance()
+                                selCal.timeInMillis = selMillis
+                                val selIsFriday = selCal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+                                val selIsToday = calJy == today.first && calJm == today.second && calDay == today.third
+                                val selIsHoliday = holidayDays.contains(calDay)
+
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = DeepGreenSoft,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                "🗓️ مناسبت این روز",
+                                                fontFamily = LalezarFont,
+                                                fontSize = 15.sp,
+                                                color = PaperWhite,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (selIsHoliday) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = HOLIDAY_RED
+                                                ) {
+                                                    Text(
+                                                        "تعطیل رسمی",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color.White,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                                Spacer(Modifier.width(6.dp))
+                                            }
+                                            if (selIsFriday) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = onBgAccent
+                                                ) {
+                                                    Text(
+                                                        "جمعه",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Ink,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                                Spacer(Modifier.width(6.dp))
+                                            }
+                                            if (selIsToday) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = Saffron
+                                                ) {
+                                                    Text(
+                                                        "امروز",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Ink,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Spacer(Modifier.height(4.dp))
+
+                                        Text(
+                                            weekdayFa(selMillis) + "، " + calDay.fa() + " " + FaDate.monthName(calJm) + " " + calJy.fa() + " · قمری: " + hijriFullFa(selMillis),
+                                            fontSize = 11.sp,
+                                            color = PaperWhite.copy(alpha = .85f)
+                                        )
+
+                                        Spacer(Modifier.height(6.dp))
+
+                                        if (selOccasions.isEmpty()) {
+                                            Text(
+                                                "مناسبت خاصی برای این روز ثبت نشده است.",
+                                                fontSize = 12.sp,
+                                                color = PaperWhite.copy(alpha = .75f)
+                                            )
+                                        }
+
+                                        selOccasions.forEach { occ ->
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(if (occ.isHoliday) "🔴" else "🗓️", fontSize = 12.sp)
+                                                Spacer(Modifier.width(6.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    val kindText = if (occ.estimated) occ.kindFa + " · برآوردی" else occ.kindFa
+                                                    Text(
+                                                        occ.title,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = PaperWhite
+                                                    )
+                                                    Text(
+                                                        kindText,
+                                                        fontSize = 10.sp,
+                                                        color = PaperWhite.copy(alpha = .7f)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(Modifier.height(4.dp))
+                                        }
+
+                                        Text(
+                                            "تعطیلات رسمی سال‌های ۱۴۰۴ تا ۱۴۰۶ از تقویم رسمی کشور است؛ مناسبت‌های قمری دیگر با تقویم قمری دستگاه محاسبه می‌شوند و ممکن است یک روز اختلاف داشته باشند.",
+                                            fontSize = 9.sp,
+                                            color = PaperWhite.copy(alpha = .55f)
+                                        )
+                                    }
+                                }
+
+                                Spacer(Modifier.height(10.dp))
+
                                 val selectedItems = itemsByDay[Triple(calJy, calJm, calDay)].orEmpty()
 
                                 if (selectedItems.isEmpty()) {
@@ -1420,6 +1584,81 @@ fun HomeScreen(
                                     }
 
                                     Spacer(Modifier.height(8.dp))
+                                }
+
+                                Spacer(Modifier.height(4.dp))
+
+                                Text(
+                                    "🗓️ مناسبت‌های " + FaDate.monthName(calJm) + " " + calJy.fa(),
+                                    fontFamily = LalezarFont,
+                                    fontSize = 16.sp,
+                                    color = onBgAccent
+                                )
+
+                                Spacer(Modifier.height(6.dp))
+
+                                if (occasionsByDay.isEmpty()) {
+                                    Text(
+                                        "در این ماه مناسبت ثبت‌شده‌ای نیست.",
+                                        fontSize = 12.sp,
+                                        color = onBgMuted
+                                    )
+                                }
+
+                                occasionsByDay.keys.sorted().forEach { d ->
+                                    val occs = occasionsByDay[d].orEmpty()
+                                    val occFirst = occs.firstOrNull()
+                                    if (occFirst != null) {
+                                        val rowSel = d == calDay
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (rowSel) DeepGreenSoft else Color.Transparent)
+                                                .clickable { calDay = d }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(if (occFirst.isHoliday) HOLIDAY_RED else onBgAccent.copy(alpha = .25f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    d.fa(),
+                                                    color = if (occFirst.isHoliday) Color.White else onBg,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp
+                                                )
+                                            }
+                                            Spacer(Modifier.width(10.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    occFirst.title,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (rowSel) PaperWhite else onBg,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    occs.joinToString(" · ") { it.kindFa },
+                                                    fontSize = 10.sp,
+                                                    color = if (rowSel) PaperWhite.copy(alpha = .7f) else onBgMuted
+                                                )
+                                            }
+                                            if (occs.size > 1) {
+                                                Text(
+                                                    "+" + (occs.size - 1).fa(),
+                                                    fontSize = 10.sp,
+                                                    color = onBgMuted
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.height(4.dp))
+                                    }
                                 }
 
                                 Spacer(Modifier.height(120.dp))
@@ -2514,7 +2753,7 @@ private fun AppGuideDialog(
                 GuideRow("🖼️", "ویرایش عکس", "هنگام افزودن عکس می‌توانید بچرخانید، برش آزاد یا نسبت آماده را با جای قابل‌جابه‌جایی انتخاب کنید و اندازهٔ دلخواه (عرض/ارتفاع) بدهید؛ پیش‌نمایش زنده و خروجیِ آماده با ابعاد و حجم نمایش داده می‌شود و اصل عکس تغییری نمی‌کند.")
                 GuideRow("📎", "باز کردن ضمیمه‌ها", "با لمس هر ضمیمهٔ PDF، Word یا فایل دیگر، محتوا همان‌جا با برنامهٔ مناسب باز می‌شود؛ عکس هم تمام‌صفحه نمایش داده می‌شود و دکمهٔ ارسال/حذف هم کنارش هست.")
                 GuideRow("✅", "وظیفه", "لیست کارها با سررسید و ساعت، اولویت، یادآورِ چندمرحله‌ای و تیکِ انجام.")
-                GuideRow("📅", "تقویم", "تقویم جلالی با تعطیلات رسمی و اعیاد قمری، نمایش هم‌زمان میلادی، و چیدمان یادآور/وظیفه روی روزها.")
+                GuideRow("📅", "تقویم", "تقویم جلالی با مناسبت نوشته‌شده روی هر روز، تعطیلات رسمی، فهرست مناسبت‌های ماه، نمایش هم‌زمان قمری و میلادی، و چیدمان یادآور/وظیفه روی روزها.")
                 GuideRow("📌", "تابلو", "بومِ نامحدود؛ یادداشت و عکس را بچسبان، جابه‌جا/چرخش/زوم بده، با 🔗 به هم وصل کن و خروجی PDF/PNG با کیفیت چاپ بگیر.")
                 GuideRow("🌱", "برنامه‌ریز", "عادت‌های روزانه با تیک/شمارنده، زنجیره، heat-map و روز استراحت.")
                 GuideRow("🎨", "استودیوی تم", "پس‌زمینهٔ اپ، تابلو و کاغذِ هر یادداشت؛ رنگ، گرادیان، طرح و شدت تا ۴۰٪.")
@@ -3070,6 +3309,10 @@ private fun isIranHoliday(jy: Int, jm: Int, jd: Int): Boolean {
 
     if (c.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY) return true
 
+    if (CalendarOccasions.isOfficialYear(jy)) {
+        return CalendarOccasions.officialHoliday(jy, jm, jd) != null
+    }
+
     when {
         jm == 1 && jd in 1..4 -> return true
         jm == 1 && jd == 12 -> return true
@@ -3077,6 +3320,7 @@ private fun isIranHoliday(jy: Int, jm: Int, jd: Int): Boolean {
         jm == 3 && jd == 14 -> return true
         jm == 3 && jd == 15 -> return true
         jm == 11 && jd == 22 -> return true
+        jm == 12 && jd == 29 -> return true
     }
 
     val hijri = iranHijri(millis)
@@ -3086,17 +3330,22 @@ private fun isIranHoliday(jy: Int, jm: Int, jd: Int): Boolean {
     if (hm == 2 && hd == 29 && iranHijri(millis + DAY_MS).first == 3) return true
 
     return when {
+        hm == 1 && hd == 9 -> true
         hm == 1 && hd == 10 -> true
         hm == 2 && hd == 20 -> true
         hm == 2 && hd == 28 -> true
         hm == 2 && hd == 30 -> true
+        hm == 3 && hd == 8 -> true
         hm == 3 && hd == 17 -> true
+        hm == 6 && hd == 3 -> true
         hm == 7 && hd == 13 -> true
         hm == 7 && hd == 27 -> true
         hm == 8 && hd == 15 -> true
         hm == 9 && hd == 21 -> true
         hm == 10 && hd == 1 -> true
-        hm == 10 && hd == 10 -> true
+        hm == 10 && hd == 2 -> true
+        hm == 10 && hd == 25 -> true
+        hm == 12 && hd == 10 -> true
         hm == 12 && hd == 18 -> true
         else -> false
     }
