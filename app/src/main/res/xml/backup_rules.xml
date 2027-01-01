@@ -2,4 +2,5 @@
 <!-- Auto Backup for Android 11 and older: never back up the sync settings (device token). -->
 <full-backup-content>
     <exclude domain="sharedpref" path="sync_settings.xml" />
+    <exclude domain="sharedpref" path="sync_device_token.xml" />
 </full-backup-content>

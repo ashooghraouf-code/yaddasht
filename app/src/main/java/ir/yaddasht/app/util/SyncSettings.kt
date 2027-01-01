@@ -2,25 +2,61 @@ package ir.yaddasht.app.util
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 
 /**
  * تنظیمات اتصال به سرور سینک (Cloudflare Worker).
  *
- * توکن دستگاه فقط روی گوشی کاربر و در SharedPreferences خصوصی اپ ذخیره می‌شود؛
- * هیچ توکن واقعی داخل ریپو یا APK هاردکد نیست. کاربر خودش آن را در
- * تنظیمات «همگام‌سازی سرور» وارد می‌کند.
+ * توکن دستگاه روی گوشی کاربر با EncryptedSharedPreferences (کلید در Android Keystore)
+ * ذخیره می‌شود؛ هیچ توکن واقعی داخل ریپو یا APK هاردکد نیست. کاربر خودش آن را در
+ * تنظیمات «همگام‌سازی سرور» وارد می‌کند. فایل هر دو SharedPreferences از بکاپ و
+ * انتقال اندروید حذف شده است.
  */
 object SyncSettings {
 
     private const val PREF = "sync_settings"
+    private const val PREF_TOKEN = "sync_device_token"
     private const val KEY_SERVER_URL = "server_url"
     private const val KEY_DEVICE_TOKEN = "device_token"
     private const val KEY_SYNC_ENABLED = "sync_enabled"
     private const val KEY_UPLOAD_EXISTING = "upload_existing"
     private const val KEY_LAST_SYNC_AT = "last_sync_at"
 
+    @Volatile
+    private var securePrefsCache: SharedPreferences? = null
+
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+
+    /** SharedPreferences رمزنگاری‌شده برای توکن دستگاه. */
+    private fun securePrefs(context: Context): SharedPreferences {
+        securePrefsCache?.let { return it }
+        synchronized(this) {
+            securePrefsCache?.let { return it }
+            val app = context.applicationContext
+            val masterKey = MasterKey.Builder(app)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            val sp = EncryptedSharedPreferences.create(
+                app,
+                PREF_TOKEN,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+            securePrefsCache = sp
+            return sp
+        }
+    }
+
+    /** اگر Keystore در دسترس نبود، null برمی‌گرداند تا اپ کرش نکند. */
+    private fun securePrefsOrNull(context: Context): SharedPreferences? =
+        try {
+            securePrefs(context)
+        } catch (_: Exception) {
+            null
+        }
 
     /**
      * آدرس پایه Worker را بررسی می‌کند. پیام خطای فارسی برمی‌گرداند یا null اگر درست است.
@@ -56,8 +92,26 @@ object SyncSettings {
     fun serverUrl(context: Context): String =
         (prefs(context).getString(KEY_SERVER_URL, "") ?: "").trim().trimEnd('/')
 
-    fun deviceToken(context: Context): String =
-        (prefs(context).getString(KEY_DEVICE_TOKEN, "") ?: "").trim()
+    fun deviceToken(context: Context): String {
+        val app = context.applicationContext
+        val secure = securePrefsOrNull(app)
+        val plain = prefs(app)
+        if (secure == null) {
+            return (plain.getString(KEY_DEVICE_TOKEN, "") ?: "").trim()
+        }
+        val stored = secure.getString(KEY_DEVICE_TOKEN, null)
+        if (stored != null) return stored.trim()
+
+        // مهاجرت یک‌باره از مقدار رمزنگاری‌نشده قبلی به فایل رمزنگاری‌شده.
+        val legacy = plain.getString(KEY_DEVICE_TOKEN, null)
+        if (!legacy.isNullOrBlank()) {
+            val token = legacy.trim()
+            secure.edit().putString(KEY_DEVICE_TOKEN, token).apply()
+            plain.edit().remove(KEY_DEVICE_TOKEN).apply()
+            return token
+        }
+        return ""
+    }
 
     /** دریافت خودکار هنگام بازشدن اپ و دوره‌ای؛ پیش‌فرض روشن، ولی فقط وقتی آدرس و توکن ست باشند فعال است. */
     fun syncEnabled(context: Context): Boolean =
@@ -82,12 +136,20 @@ object SyncSettings {
     ) {
         val url = serverUrl.trim().trimEnd('/')
         if (validateServerUrl(url) != null) return
-        prefs(context).edit()
+        val app = context.applicationContext
+        val token = deviceToken.trim()
+        val secure = securePrefsOrNull(app)
+        val plainEdit = prefs(app).edit()
             .putString(KEY_SERVER_URL, url)
-            .putString(KEY_DEVICE_TOKEN, deviceToken.trim())
             .putBoolean(KEY_SYNC_ENABLED, syncEnabled)
             .putBoolean(KEY_UPLOAD_EXISTING, uploadExistingEnabled)
-            .apply()
+        if (secure != null) {
+            secure.edit().putString(KEY_DEVICE_TOKEN, token).apply()
+            plainEdit.remove(KEY_DEVICE_TOKEN)
+        } else {
+            plainEdit.putString(KEY_DEVICE_TOKEN, token)
+        }
+        plainEdit.apply()
     }
 
     fun markSynced(context: Context) {
