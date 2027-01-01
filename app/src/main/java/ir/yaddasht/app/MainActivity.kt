@@ -2,7 +2,6 @@ package ir.yaddasht.app
 
 import android.app.Activity
 import android.app.KeyguardManager
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.hardware.Sensor
@@ -110,7 +109,6 @@ class MainActivity : FragmentActivity() {
     private var lastHitTime = 0L
     private var lastTrigger = 0L
     private var onShake: (() -> Unit)? = null
-    private var clipListener: ClipboardManager.OnPrimaryClipChangedListener? = null
 
     private val shakeListener = object : SensorEventListener {
         override fun onSensorChanged(e: SensorEvent) {
@@ -147,6 +145,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        ClipboardToNote.ensureListener(this)
 
         setContent {
             var themeVersion by remember { mutableIntStateOf(0) }
@@ -297,11 +296,6 @@ class MainActivity : FragmentActivity() {
         sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
             sensorManager?.registerListener(shakeListener, it, SensorManager.SENSOR_DELAY_UI)
         }
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        val listener = clipListener ?: ClipboardManager.OnPrimaryClipChangedListener {
-            captureClipboard()
-        }.also { clipListener = it }
-        cm?.addPrimaryClipChangedListener(listener)
         NoteWidget.forceUpdate(this)
         TaskWidget.forceUpdate(this)
     }
@@ -309,8 +303,6 @@ class MainActivity : FragmentActivity() {
     override fun onPause() {
         super.onPause()
         sensorManager?.unregisterListener(shakeListener)
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipListener?.let { cm?.removePrimaryClipChangedListener(it) }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
