@@ -156,11 +156,6 @@ fun SyncSettingsDialog(onDismiss: () -> Unit) {
                         onCheckedChange = { on ->
                             clipAuto = on
                             ClipboardToNote.setEnabled(context, on)
-                            if (on) {
-                                scope.launch {
-                                    ClipboardToNote.captureIfNeeded(context)
-                                }
-                            }
                         }
                     )
                     Text(
