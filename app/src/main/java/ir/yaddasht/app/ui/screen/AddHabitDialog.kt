@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.yaddasht.app.data.Habit
 import ir.yaddasht.app.data.HabitSchedule
+import ir.yaddasht.app.reminder.LeadTime
 import ir.yaddasht.app.ui.theme.DeepGreenSoft
 import ir.yaddasht.app.ui.theme.Ink
 import ir.yaddasht.app.ui.theme.LalezarFont
@@ -113,6 +114,14 @@ fun AddHabitDialog(
     var reminderEnabled by remember { mutableStateOf(initialReminderMin != null) }
     var remindHour by remember { mutableIntStateOf(initialReminderMin?.let { it / 60 } ?: 21) }
     var remindMinute by remember { mutableIntStateOf(initialReminderMin?.let { it % 60 } ?: 0) }
+    var leads by remember {
+        mutableStateOf(
+            (initial?.reminderLeads ?: "0").split(',')
+                .mapNotNull { it.trim().toIntOrNull() }
+                .let { codes -> LeadTime.values().filter { it.typeCode in codes }.toSet() }
+                .ifEmpty { setOf(LeadTime.NONE) }
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -304,6 +313,18 @@ fun AddHabitDialog(
                         fontSize = 11.sp,
                         color = Saffron
                     )
+
+                    Text("🔔 زنگ هشدار (چند تا می‌تونی تیک بزنی)", fontSize = 12.sp, color = MutedGreenText, fontWeight = FontWeight.Bold)
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        LeadTime.values().forEach { lead ->
+                            SmallChip(lead.label, leads.contains(lead)) {
+                                leads = if (leads.contains(lead)) leads - lead else leads + lead
+                            }
+                        }
+                    }
                 }
 
                 OutlinedTextField(
@@ -333,6 +354,11 @@ fun AddHabitDialog(
                         null
                     }
                     val finalPattern = HabitSchedule.makePattern(base = finalBase, minutes = minutes)
+                    val finalLeads = if (reminderEnabled && leads.isNotEmpty()) {
+                        leads.sortedBy { it.typeCode }.joinToString(",") { it.typeCode.toString() }
+                    } else {
+                        "0"
+                    }
 
                     onSave(
                         Habit(
@@ -346,6 +372,7 @@ fun AddHabitDialog(
                             pattern = finalPattern,
                             weekdaysMask = finalMask,
                             everyNDays = finalEveryN,
+                            reminderLeads = finalLeads,
                             cueText = cue.trim(),
                             rewardText = reward.trim(),
                             createdAt = createdAt
