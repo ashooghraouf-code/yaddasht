@@ -62,7 +62,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -123,6 +122,11 @@ import ir.yaddasht.app.ui.theme.Saffron
 import ir.yaddasht.app.ui.theme.VazirFont
 import ir.yaddasht.app.ui.theme.ThemeBackground
 import ir.yaddasht.app.ui.theme.ThemeKit
+import ir.yaddasht.app.ui.theme.PatternKind
+import ir.yaddasht.app.ui.theme.ThemeConfig
+import ir.yaddasht.app.ui.theme.ThemeKind
+import ir.yaddasht.app.ui.theme.ThemeScope
+import ir.yaddasht.app.ui.theme.ThemeStudioDialog
 import ir.yaddasht.app.util.Checklist
 import ir.yaddasht.app.util.FaDate
 import ir.yaddasht.app.util.FullBackup
@@ -175,98 +179,6 @@ private data class HomeThemeConfig(
     val pattern: HomePatternKind = HomePatternKind.None,
     val textureAlpha: Float = 0.10f,
     val dim: Float = 0f
-)
-
-private data class HomeSwatch(
-    val name: String,
-    val emoji: String,
-    val color: Int
-)
-
-private data class HomeGradient(
-    val name: String,
-    val emoji: String,
-    val from: Int,
-    val to: Int
-)
-
-private val HomeSolidPresets = listOf(
-    HomeSwatch("کاغذ کرم", "📜", 0xFFFFF8E1.toInt()),
-    HomeSwatch("سپیا", "🧻", 0xFFF4ECD8.toInt()),
-    HomeSwatch("چای نبات", "🍵", 0xFFE8DCC4.toInt()),
-    HomeSwatch("ابریشم", "🤍", 0xFFFFFBF0.toInt()),
-    HomeSwatch("کاغذ پوستی", "📃", 0xFFEFE6D3.toInt()),
-    HomeSwatch("مومیایی", "🏺", 0xFFE0D3B8.toInt()),
-
-    HomeSwatch("شب", "🌙", 0xFF121212.toInt()),
-    HomeSwatch("نفتی", "🛢️", 0xFF0E1116.toInt()),
-    HomeSwatch("جنگلان", "🌲", 0xFF102018.toInt()),
-    HomeSwatch("زغالی", "🪨", 0xFF1A1A1A.toInt()),
-    HomeSwatch("نیمه‌شب", "🌌", 0xFF0B1026.toInt()),
-    HomeSwatch("دود", "🌫️", 0xFF20232A.toInt()),
-
-    HomeSwatch("سبز چراغ", "🏮", 0xFF0F3D2E.toInt()),
-    HomeSwatch("باغ", "🌿", 0xFF1B5E20.toInt()),
-    HomeSwatch("زیتون", "🫒", 0xFF33691E.toInt()),
-    HomeSwatch("کاج", "🌲", 0xFF0B3D2C.toInt()),
-    HomeSwatch("یشم", "💎", 0xFF2E7D52.toInt()),
-    HomeSwatch("جنگل بارانی", "🌧️", 0xFF143D2B.toInt()),
-
-    HomeSwatch("آسمان", "☁️", 0xFFE3F2FD.toInt()),
-    HomeSwatch("دریا", "🌊", 0xFF01579B.toInt()),
-    HomeSwatch("فیروزه", "🧿", 0xFF00838F.toInt()),
-    HomeSwatch("نیلی", "🔵", 0xFF1A237E.toInt()),
-    HomeSwatch("اقیانوس", "🐋", 0xFF023E5C.toInt()),
-    HomeSwatch("مه", "🌫️", 0xFFCFD8DC.toInt()),
-
-    HomeSwatch("آفتاب", "☀️", 0xFFFFF3E0.toInt()),
-    HomeSwatch("نارنج", "🍊", 0xFFE65100.toInt()),
-    HomeSwatch("گل‌گون", "🌸", 0xFFF8BBD0.toInt()),
-    HomeSwatch("عنابی", "🍇", 0xFF880E4F.toInt()),
-    HomeSwatch("زعفران", "🌼", 0xFFFFB74D.toInt()),
-    HomeSwatch("آجر", "🧱", 0xFFB71C1C.toInt()),
-
-    HomeSwatch("فیروزه ایرانی", "🕌", 0xFF00A6A6.toInt()),
-    HomeSwatch("لاجورد", "🔷", 0xFF283593.toInt()),
-    HomeSwatch("زرشک", "🍒", 0xFF8E1B3A.toInt()),
-    HomeSwatch("کویر", "🏜️", 0xFF8D6E63.toInt()),
-    HomeSwatch("مس", "🥉", 0xFFB87333.toInt()),
-    HomeSwatch("زیتون ایرانی", "🌿", 0xFF6B8E23.toInt()),
-
-    HomeSwatch("ارغوانی", "🪻", 0xFF6A1B9A.toInt()),
-    HomeSwatch("فیروزهٔ روشن", "🩵", 0xFF4DD0E1.toInt()),
-    HomeSwatch("لیمویی تیره", "🍈", 0xFF9E9D24.toInt()),
-    HomeSwatch("صورتی چرخی", "🍥", 0xFFEC407A.toInt()),
-    HomeSwatch("آبی بادامی", "🫧", 0xFF4FC3F7.toInt()),
-    HomeSwatch("قهوه شیری", "🥛", 0xFFA1887F.toInt())
-)
-
-private val HomeGradientPresets = listOf(
-    HomeGradient("سپیده‌دم", "🌅", 0xFF0F2027.toInt(), 0xFF2C5364.toInt()),
-    HomeGradient("جنگل مه‌آلود", "🌫️", 0xFF134E5E.toInt(), 0xFF0F2027.toInt()),
-    HomeGradient("شب تار", "🌑", 0xFF090909.toInt(), 0xFF1F1F1F.toInt()),
-    HomeGradient("باغ سبز", "🌿", 0xFF0F3D2E.toInt(), 0xFF1B5E20.toInt()),
-    HomeGradient("آسمان نیلی", "🔵", 0xFF1A237E.toInt(), 0xFF0D47A1.toInt()),
-    HomeGradient("غروب کویر", "🏜️", 0xFF8D6E63.toInt(), 0xFFBF360C.toInt()),
-    HomeGradient("زعفران", "🌼", 0xFFFFB74D.toInt(), 0xFFE65100.toInt()),
-    HomeGradient("یاقوت", "❤️‍🔥", 0xFF880E4F.toInt(), 0xFF4A148C.toInt()),
-    HomeGradient("فیروزه", "🧿", 0xFF00838F.toInt(), 0xFF006064.toInt()),
-    HomeGradient("کاغذ و چای", "🍵", 0xFFFFF8E1.toInt(), 0xFFE0D3B8.toInt()),
-    HomeGradient("ارغوان", "🪻", 0xFF6A1B9A.toInt(), 0xFFAD1457.toInt()),
-    HomeGradient("اقیانوس", "🐋", 0xFF023E5C.toInt(), 0xFF006064.toInt())
-)
-
-private val HomePatternLabels = listOf(
-    HomePatternKind.None to "بدون طرح",
-    HomePatternKind.Dots to "نقاط",
-    HomePatternKind.Lines to "خط‌دار",
-    HomePatternKind.Grid to "شطرنجی",
-    HomePatternKind.Diagonal to "مورب",
-    HomePatternKind.Linen to "کتان",
-    HomePatternKind.Waves to "موج",
-    HomePatternKind.Stars to "ستاره",
-    HomePatternKind.Bokeh to "بوکه",
-    HomePatternKind.Diamonds to "الماس"
 )
 
 private fun homeThemePrefs(context: Context) =
@@ -332,6 +244,24 @@ private fun homeThemeDecode(raw: String): HomeThemeConfig? {
     )
 }
 
+private fun HomeThemeConfig.toThemeConfig(): ThemeConfig = ThemeConfig(
+    kind = runCatching { ThemeKind.valueOf(kind.name) }.getOrDefault(ThemeKind.Solid),
+    primary = primary,
+    secondary = secondary,
+    pattern = runCatching { PatternKind.valueOf(pattern.name) }.getOrDefault(PatternKind.None),
+    textureAlpha = textureAlpha,
+    dim = dim
+)
+
+private fun ThemeConfig.toHomeThemeConfig(): HomeThemeConfig = HomeThemeConfig(
+    kind = runCatching { HomeThemeKind.valueOf(kind.name) }.getOrDefault(HomeThemeKind.Solid),
+    primary = primary,
+    secondary = secondary,
+    pattern = runCatching { HomePatternKind.valueOf(pattern.name) }.getOrDefault(HomePatternKind.None),
+    textureAlpha = textureAlpha,
+    dim = dim
+)
+
 private fun Color.luminance(): Float {
     val r = red.coerceIn(0f, 1f)
     val g = green.coerceIn(0f, 1f)
@@ -341,9 +271,6 @@ private fun Color.luminance(): Float {
 
 private fun autoAccent(base: Color): Int =
     if (base.luminance() > 0.55f) 0xFF1A1A1A.toInt() else 0xFFFFFFFF.toInt()
-
-private fun homePatternLabel(kind: HomePatternKind): String =
-    HomePatternLabels.firstOrNull { it.first == kind }?.second ?: kind.name
 
 private fun launchHomeToolbox(context: Context) {
     val classNames = listOf(
@@ -434,7 +361,7 @@ private fun HomePatternCanvas(
     Canvas(modifier) {
         drawRect(base)
 
-        val col = accent.copy(alpha = alpha.coerceIn(0.02f, 0.45f))
+        val col = accent.copy(alpha = alpha.coerceIn(0f, 0.85f))
 
         when (kind) {
             HomePatternKind.None -> Unit
@@ -1791,429 +1718,18 @@ fun HomeScreen(
     }
 
     if (showThemePicker) {
-        HomeThemeStudioDialog(
-            config = homeTheme,
+        ThemeStudioDialog(
+            scope = ThemeScope.App,
+            initial = homeTheme.toThemeConfig(),
+            titleOverride = "🎨 استودیوی تم",
             onDismiss = { showThemePicker = false },
-            onApply = { newConfig ->
+            onApply = { cfg ->
+                val newConfig = cfg.toHomeThemeConfig()
                 homeTheme = newConfig
                 homeThemeSet(context, newConfig)
                 onThemeChanged()
                 showThemePicker = false
             }
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HomeThemeStudioDialog(
-    config: HomeThemeConfig,
-    onDismiss: () -> Unit,
-    onApply: (HomeThemeConfig) -> Unit
-) {
-    val gold = Color(0xFFFFB74D)
-    val muted = Color(0xFF8B949E)
-    val text = Color(0xFFE6EDF3)
-
-    var draft by remember(config) { mutableStateOf(config) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF151A20),
-        title = {
-            Text(
-                "🎨 استودیوی تم",
-                color = gold,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                HomePreviewCard(
-                    config = draft,
-                    dark = Color(0xFF1A1A1A),
-                    light = Color(0xFFF7F7F7)
-                )
-
-                HomeStyleChips(
-                    selected = draft.kind,
-                    gold = gold,
-                    text = text
-                ) { kind ->
-                    draft = when (kind) {
-                        HomeThemeKind.Solid -> draft.copy(
-                            kind = HomeThemeKind.Solid,
-                            pattern = HomePatternKind.None,
-                            secondary = null
-                        )
-
-                        HomeThemeKind.Gradient -> {
-                            if (draft.secondary == null) {
-                                val g = HomeGradientPresets.first()
-                                draft.copy(
-                                    kind = HomeThemeKind.Gradient,
-                                    primary = g.from,
-                                    secondary = g.to,
-                                    pattern = HomePatternKind.None
-                                )
-                            } else {
-                                draft.copy(
-                                    kind = HomeThemeKind.Gradient,
-                                    pattern = HomePatternKind.None
-                                )
-                            }
-                        }
-
-                        HomeThemeKind.Pattern -> draft.copy(
-                            kind = HomeThemeKind.Pattern,
-                            pattern = if (draft.pattern == HomePatternKind.None) {
-                                HomePatternKind.Dots
-                            } else {
-                                draft.pattern
-                            },
-                            secondary = null
-                        )
-                    }
-                }
-
-                if (draft.kind == HomeThemeKind.Pattern) {
-                    HomeSectionLabel("طرح زمینه", muted)
-
-                    HomePatternChips(
-                        selected = draft.pattern,
-                        gold = gold,
-                        text = text
-                    ) { pattern ->
-                        draft = draft.copy(pattern = pattern)
-                    }
-
-                    HomeSectionLabel("شدت طرح", muted)
-
-                    HomeSliderRow(
-                        label = "شدت",
-                        value = draft.textureAlpha,
-                        min = 0.03f,
-                        max = 0.40f,
-                        text = text,
-                        muted = muted
-                    ) { v ->
-                        draft = draft.copy(textureAlpha = v)
-                    }
-                }
-
-                HomeSectionLabel("رنگ پایه", muted)
-
-                HomeSwatchGrid(
-                    presets = HomeSolidPresets,
-                    selected = draft.primary,
-                    gold = gold,
-                    muted = muted
-                ) { color ->
-                    draft = draft.copy(primary = color)
-                }
-
-                if (draft.kind == HomeThemeKind.Gradient) {
-                    HomeSectionLabel("گرادیان آماده", muted)
-
-                    HomeGradientStrip(
-                        presets = HomeGradientPresets,
-                        selectedFrom = draft.primary,
-                        selectedTo = draft.secondary ?: 0,
-                        muted = muted
-                    ) { g ->
-                        draft = draft.copy(
-                            kind = HomeThemeKind.Gradient,
-                            primary = g.from,
-                            secondary = g.to,
-                            pattern = HomePatternKind.None
-                        )
-                    }
-                }
-
-                HomeSectionLabel("تیرگی", muted)
-
-                HomeSliderRow(
-                    label = "تیرگی",
-                    value = draft.dim,
-                    min = 0f,
-                    max = 0.55f,
-                    text = text,
-                    muted = muted
-                ) { v ->
-                    draft = draft.copy(dim = v)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onApply(draft) }) {
-                Text("اعمال", color = gold, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = { draft = HomeThemeConfig() }) {
-                    Text("پیش‌فرض", color = muted)
-                }
-
-                TextButton(onClick = onDismiss) {
-                    Text("انصراف", color = muted)
-                }
-            }
-        }
-    )
-}
-
-@Composable
-private fun HomePreviewCard(
-    config: HomeThemeConfig,
-    dark: Color,
-    light: Color
-) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(130.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, Color.White.copy(alpha = .12f), RoundedCornerShape(18.dp))
-    ) {
-        HomeBackground(
-            config = config,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        val useDark = Color(config.primary).luminance() > 0.55f && config.dim < 0.25f
-        val fg = if (useDark) dark else light
-
-        Column(Modifier.padding(14.dp)) {
-            Text(
-                "پیش‌نمایش",
-                color = fg,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(Modifier.height(4.dp))
-
-            Text(
-                "چراغ راه 🏮",
-                color = fg.copy(alpha = .75f),
-                fontSize = 12.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeSectionLabel(text: String, color: Color) {
-    Text(
-        text,
-        color = color,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold
-    )
-}
-
-@Composable
-private fun HomeStyleChips(
-    selected: HomeThemeKind,
-    gold: Color,
-    text: Color,
-    onSelect: (HomeThemeKind) -> Unit
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        HomeThemeKind.values().forEach { kind ->
-            val label = when (kind) {
-                HomeThemeKind.Solid -> "ساده"
-                HomeThemeKind.Gradient -> "گرادیان"
-                HomeThemeKind.Pattern -> "طرح"
-            }
-
-            HomeChip(
-                label = label,
-                selected = selected == kind,
-                gold = gold,
-                text = text,
-                onClick = { onSelect(kind) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomePatternChips(
-    selected: HomePatternKind,
-    gold: Color,
-    text: Color,
-    onSelect: (HomePatternKind) -> Unit
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        HomePatternKind.values().forEach { kind ->
-            HomeChip(
-                label = homePatternLabel(kind),
-                selected = selected == kind,
-                gold = gold,
-                text = text,
-                onClick = { onSelect(kind) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeChip(
-    label: String,
-    selected: Boolean,
-    gold: Color,
-    text: Color,
-    onClick: () -> Unit
-) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) gold else Color.White.copy(alpha = .08f))
-            .border(
-                1.dp,
-                if (selected) gold else Color.White.copy(alpha = .14f),
-                RoundedCornerShape(10.dp)
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp)
-    ) {
-        Text(
-            label,
-            color = if (selected) Color(0xFF111111) else text,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@Composable
-private fun HomeSwatchGrid(
-    presets: List<HomeSwatch>,
-    selected: Int,
-    gold: Color,
-    muted: Color,
-    onSelect: (Int) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        presets.chunked(5).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { swatch ->
-                    Box(
-                        Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color(swatch.color))
-                            .border(
-                                if (selected == swatch.color) 2.dp else 1.dp,
-                                if (selected == swatch.color) gold else Color.White.copy(alpha = .18f),
-                                CircleShape
-                            )
-                            .clickable { onSelect(swatch.color) }
-                    )
-                }
-            }
-        }
-
-        Text(
-            presets.firstOrNull { it.color == selected }?.name ?: "دلخواه",
-            color = muted,
-            fontSize = 11.sp
-        )
-    }
-}
-
-@Composable
-private fun HomeGradientStrip(
-    presets: List<HomeGradient>,
-    selectedFrom: Int,
-    selectedTo: Int,
-    muted: Color,
-    onSelect: (HomeGradient) -> Unit
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        presets.forEach { g ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier
-                        .width(92.dp)
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Brush.linearGradient(listOf(Color(g.from), Color(g.to))))
-                        .border(
-                            if (selectedFrom == g.from && selectedTo == g.to) 2.dp else 1.dp,
-                            if (selectedFrom == g.from && selectedTo == g.to) {
-                                Color(0xFFFFB74D)
-                            } else {
-                                Color.White.copy(alpha = .16f)
-                            },
-                            RoundedCornerShape(12.dp)
-                        )
-                        .clickable { onSelect(g) }
-                )
-
-                Spacer(Modifier.height(4.dp))
-
-                Text(
-                    g.name,
-                    color = muted,
-                    fontSize = 10.sp,
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HomeSliderRow(
-    label: String,
-    value: Float,
-    min: Float,
-    max: Float,
-    text: Color,
-    muted: Color,
-    onChange: (Float) -> Unit
-) {
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                label,
-                color = text,
-                fontSize = 12.sp,
-                modifier = Modifier.weight(1f)
-            )
-
-            Text(
-                "${(value * 100).toInt()}٪",
-                color = muted,
-                fontSize = 11.sp
-            )
-        }
-
-        Slider(
-            value = value,
-            onValueChange = onChange,
-            valueRange = min..max,
-            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -2888,7 +2404,7 @@ private fun AppGuideDialog(
                 GuideRow("📅", "تقویم", "تقویم جلالی با مناسبت نوشته‌شده روی هر روز، تعطیلات رسمی، فهرست مناسبت‌های ماه، نمایش هم‌زمان قمری و میلادی، و چیدمان یادآور/وظیفه روی روزها.")
                 GuideRow("📌", "تابلو", "بومِ نامحدود؛ یادداشت و عکس را بچسبان، جابه‌جا/چرخش/زوم بده، با 🔗 به هم وصل کن و خروجی PDF/PNG با کیفیت چاپ بگیر.")
                 GuideRow("🌱", "برنامه‌ریز", "عادت‌های روزانه با تیک/شمارنده، زنجیره، heat-map و روز استراحت.")
-                GuideRow("🎨", "استودیوی تم", "پس‌زمینهٔ اپ، تابلو و کاغذِ هر یادداشت؛ رنگ، گرادیان، طرح و شدت تا ۴۰٪.")
+                GuideRow("🎨", "استودیوی تم", "پس‌زمینهٔ اپ، تابلو و کاغذِ هر یادداشت؛ رنگِ گروه‌بندی‌شده، گرادیان، طرح و شدتِ طرح از ۰ تا ۱۰۰٪.")
                 GuideRow("🧰", "جعبه‌ابزار", "ابزارهای جانبیِ چراغ راه.")
                 GuideRow("⬆️", "پشتیبان", "گرفتن نسخهٔ کاملِ یادداشت‌ها و وظایف در یک فایل.")
                 GuideRow("⬇️", "بازیابی", "بازگرداندن همه‌چیز از فایل پشتیبان.")

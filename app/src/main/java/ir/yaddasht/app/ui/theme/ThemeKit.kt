@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,8 +51,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
+import ir.yaddasht.app.util.faDigits
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 enum class ThemeKind {
@@ -138,6 +142,34 @@ object ThemeKit {
         ThemeScope.NotePaper -> ThemeConfig(ThemeKind.Solid, DefaultPaper)
         ThemeScope.WidgetNote, ThemeScope.WidgetTask -> ThemeConfig(ThemeKind.Solid, DefaultWidget)
     }
+
+    // شدت طرح (بازطراحی ۱.۱۶): کنترل واحد ۰ تا ۱۰۰٪ در همهٔ استودیوها.
+    // نگاشت غیرخطی: textureAlpha = 0.75 * (percent/100)^1.6 — پایین اسلایدر کنترل ریز دارد، بالای آن اثر واقعی تا ۰٫۷۵ می‌رسد.
+    // مقدار ذخیره‌شده همان textureAlpha قبلی است و با inverse همین نگاشت به جای اسلایدر برمی‌گردد (۰٫۱۰ ≈ ۲۸٪، ۰٫۴۰ ≈ ۶۸٪)، پس ظاهر ذخیره‌شدهٔ کاربر نمی‌پرد.
+    const val TEXTURE_INTENSITY_MAX_ALPHA = 0.75f
+    const val DIM_MAX = 0.75f
+    private const val TEXTURE_INTENSITY_CURVE = 1.6f
+
+    val textureIntensityPresets: List<Pair<String, Float>> = listOf(
+        "خاموش" to 0f,
+        "ملایم" to 0.10f,
+        "متوسط" to 0.25f,
+        "شدید" to 0.45f,
+        "حداکثر" to TEXTURE_INTENSITY_MAX_ALPHA
+    )
+
+    fun textureAlphaForIntensity(percent: Float): Float {
+        val q = percent.coerceIn(0f, 100f) / 100f
+        return if (q <= 0f) 0f else TEXTURE_INTENSITY_MAX_ALPHA * q.pow(TEXTURE_INTENSITY_CURVE)
+    }
+
+    fun intensityPercentForTextureAlpha(alpha: Float): Float {
+        val a = alpha.coerceIn(0f, TEXTURE_INTENSITY_MAX_ALPHA)
+        return if (a <= 0f) 0f else 100f * (a / TEXTURE_INTENSITY_MAX_ALPHA).pow(1f / TEXTURE_INTENSITY_CURVE)
+    }
+
+    fun faPercent(percent: Float): String =
+        percent.roundToInt().coerceIn(0, 100).toString().faDigits() + "٪"
 
     fun get(context: Context, scope: ThemeScope): ThemeConfig {
         val stored = prefs(context).getString(scopeKey(scope), null)
@@ -337,76 +369,6 @@ object ThemeKit {
     fun patternLabel(kind: PatternKind): String =
         patternLabels.firstOrNull { it.first == kind }?.second ?: kind.name
 
-    val appSwatches = listOf(
-        ThemeSwatch("کاغذ کرم", "📜", 0xFFFFF8E1.toInt()),
-        ThemeSwatch("سپیا", "🧻", 0xFFF4ECD8.toInt()),
-        ThemeSwatch("چای نبات", "🍵", 0xFFE8DCC4.toInt()),
-        ThemeSwatch("ابریشم", "🤍", 0xFFFFFBF0.toInt()),
-        ThemeSwatch("کاغذ پوستی", "📃", 0xFFEFE6D3.toInt()),
-        ThemeSwatch("مومیایی", "🏺", 0xFFE0D3B8.toInt()),
-
-        ThemeSwatch("شب", "🌙", 0xFF121212.toInt()),
-        ThemeSwatch("نفتی", "🛢️", 0xFF0E1116.toInt()),
-        ThemeSwatch("جنگلان", "🌲", 0xFF102018.toInt()),
-        ThemeSwatch("زغالی", "🪨", 0xFF1A1A1A.toInt()),
-        ThemeSwatch("نیمه‌شب", "🌌", 0xFF0B1026.toInt()),
-        ThemeSwatch("دود", "🌫️", 0xFF20232A.toInt()),
-
-        ThemeSwatch("سبز چراغ", "🏮", 0xFF0F3D2E.toInt()),
-        ThemeSwatch("باغ", "🌿", 0xFF1B5E20.toInt()),
-        ThemeSwatch("زیتون", "🫒", 0xFF33691E.toInt()),
-        ThemeSwatch("کاج", "🌲", 0xFF0B3D2C.toInt()),
-        ThemeSwatch("یشم", "💎", 0xFF2E7D52.toInt()),
-        ThemeSwatch("جنگل بارانی", "🌧️", 0xFF143D2B.toInt()),
-
-        ThemeSwatch("آسمان", "☁️", 0xFFE3F2FD.toInt()),
-        ThemeSwatch("دریا", "🌊", 0xFF01579B.toInt()),
-        ThemeSwatch("فیروزه", "🧿", 0xFF00838F.toInt()),
-        ThemeSwatch("نیلی", "🔵", 0xFF1A237E.toInt()),
-        ThemeSwatch("اقیانوس", "🐋", 0xFF023E5C.toInt()),
-        ThemeSwatch("مه", "🌫️", 0xFFCFD8DC.toInt()),
-
-        ThemeSwatch("آفتاب", "☀️", 0xFFFFF3E0.toInt()),
-        ThemeSwatch("نارنج", "🍊", 0xFFE65100.toInt()),
-        ThemeSwatch("گل‌گون", "🌸", 0xFFF8BBD0.toInt()),
-        ThemeSwatch("عنابی", "🍇", 0xFF880E4F.toInt()),
-        ThemeSwatch("زعفران", "🌼", 0xFFFFB74D.toInt()),
-        ThemeSwatch("آجر", "🧱", 0xFFB71C1C.toInt()),
-
-        ThemeSwatch("فیروزه ایرانی", "🕌", 0xFF00A6A6.toInt()),
-        ThemeSwatch("لاجورد", "🔷", 0xFF283593.toInt()),
-        ThemeSwatch("زرشک", "🍒", 0xFF8E1B3A.toInt()),
-        ThemeSwatch("کویر", "🏜️", 0xFF8D6E63.toInt()),
-        ThemeSwatch("مس", "🥉", 0xFFB87333.toInt()),
-        ThemeSwatch("زیتون ایرانی", "🌿", 0xFF6B8E23.toInt()),
-
-        ThemeSwatch("ارغوانی", "🪻", 0xFF6A1B9A.toInt()),
-        ThemeSwatch("فیروزهٔ روشن", "🩵", 0xFF4DD0E1.toInt()),
-        ThemeSwatch("لیمویی تیره", "🍈", 0xFF9E9D24.toInt()),
-        ThemeSwatch("صورتی چرخی", "🍥", 0xFFEC407A.toInt()),
-        ThemeSwatch("آبی بادامی", "🫧", 0xFF4FC3F7.toInt()),
-        ThemeSwatch("قهوه شیری", "🥛", 0xFFA1887F.toInt())
-    )
-
-    val boardSwatches = listOf(
-        ThemeSwatch("تابلوی سبز", "🟩", 0xFF143D2B.toInt()),
-        ThemeSwatch("گچ‌تخته", "🧑‍🏫", 0xFF0B3D2C.toInt()),
-        ThemeSwatch("تخته سیاه", "⬛", 0xFF111111.toInt()),
-        ThemeSwatch("چوب گرم", "🪵", 0xFF6B4A2B.toInt()),
-        ThemeSwatch("کاغذ کاهی", "📜", 0xFFE0D3B8.toInt()),
-        ThemeSwatch("سنگ slate", "🪨", 0xFF2B3137.toInt()),
-        ThemeSwatch("نیلوفر تیره", "🌌", 0xFF18244A.toInt()),
-        ThemeSwatch("فیروزه تیره", "🧿", 0xFF074B52.toInt()),
-        ThemeSwatch("قهوه تلخ", "☕", 0xFF3E2723.toInt()),
-        ThemeSwatch("کرم روشن", "🥛", 0xFFFFF3D6.toInt()),
-        ThemeSwatch("مه سرد", "🌫️", 0xFFD7DEE8.toInt()),
-        ThemeSwatch("زغالی", "🌑", 0xFF1A1A1A.toInt()),
-        ThemeSwatch("زرشکی تیره", "🍷", 0xFF4A0E2A.toInt()),
-        ThemeSwatch("نیلی سلطنتی", "🔷", 0xFF1A237E.toInt()),
-        ThemeSwatch("زیتونی", "🫒", 0xFF33691E.toInt()),
-        ThemeSwatch("مسی", "🥉", 0xFF7A4F2A.toInt())
-    )
-
     // پالت کاغذ: ۴۴ رنگ واقعاً متمایز، گروه‌بندی‌شده؛ حداقل فاصلهٔ ادراکی CIEDE2000 بین هر دو رنگ ≥ ۷٫۰۶.
     // این لیست فقط فهرست نمایش انتخابگر است؛ رنگ ذخیره‌شدهٔ یادداشت‌ها (ThemeConfig هگز در SharedPreferences
     // و ایندکس ‎Note.color‎ در PaperPresets/EditorPaperColors) دست‌نخورده می‌ماند.
@@ -466,23 +428,6 @@ object ThemeKit {
     )
 
     val paperSwatches: List<ThemeSwatch> = paperSwatchGroups.flatMap { it.second }
-
-    val widgetSwatches = listOf(
-        ThemeSwatch("شیشهٔ تیره", "🪟", 0xE60E1116.toInt()),
-        ThemeSwatch("سبز چراغ", "🏮", 0xF20F3D2E.toInt()),
-        ThemeSwatch("نیمه‌شب", "🌌", 0xF20B1026.toInt()),
-        ThemeSwatch("فیروزه", "🧿", 0xF200838F.toInt()),
-        ThemeSwatch("زعفران", "🌼", 0xF2FFB74D.toInt()),
-        ThemeSwatch("کاغذ کرم", "📜", 0xF2FFF8E1.toInt()),
-        ThemeSwatch("مه", "🌫️", 0xF2CFD8DC.toInt()),
-        ThemeSwatch("زغالی", "🌑", 0xF21A1A1A.toInt()),
-        ThemeSwatch("نیلی", "🔵", 0xF21A237E.toInt()),
-        ThemeSwatch("عنابی", "🍇", 0xF2880E4F.toInt()),
-        ThemeSwatch("جنگل", "🌲", 0xF2102018.toInt()),
-        ThemeSwatch("دریا", "🌊", 0xF201579B.toInt()),
-        ThemeSwatch("ارغوانی", "🪻", 0xF26A1B9A.toInt()),
-        ThemeSwatch("مسی", "🥉", 0xF2B87333.toInt())
-    )
 
     val gradients = listOf(
         ThemeGradient("سپیده‌دم", "🌅", 0xFF0F2027.toInt(), 0xFF2C5364.toInt()),
@@ -843,10 +788,8 @@ object ThemeKit {
     )
 
     fun swatchesFor(scope: ThemeScope): List<ThemeSwatch> = when (scope) {
-        ThemeScope.App -> appSwatches
-        ThemeScope.Board -> boardSwatches
-        ThemeScope.NotePaper -> paperSwatches
-        ThemeScope.WidgetNote, ThemeScope.WidgetTask -> widgetSwatches
+        ThemeScope.App, ThemeScope.Board, ThemeScope.NotePaper,
+        ThemeScope.WidgetNote, ThemeScope.WidgetTask -> paperSwatches
     }
 
     fun presetsFor(scope: ThemeScope): List<ThemePreset> = when (scope) {
@@ -988,7 +931,7 @@ private fun ThemePatternCanvas(
     Canvas(modifier) {
         drawRect(base)
 
-        val col = accent.copy(alpha = alpha.coerceIn(0.02f, 0.45f))
+        val col = accent.copy(alpha = alpha.coerceIn(0f, 0.85f))
 
         when (kind) {
             PatternKind.None -> Unit
@@ -1238,7 +1181,7 @@ private fun drawAndroidPattern(
     density: Float
 ) {
     val accent = config.secondary ?: autoAccentInt(config.primary)
-    val a = config.textureAlpha.coerceIn(0.02f, 0.45f)
+    val a = config.textureAlpha.coerceIn(0f, 0.85f)
 
     val paint = Paint().apply {
         isAntiAlias = true
@@ -1522,37 +1465,32 @@ fun ThemeStudioDialog(
                     }
 
                     ThemeSectionLabel("شدت طرح", muted)
-                    ThemeSliderRow(
+                    ThemeIntensitySlider(
                         label = "شدت",
-                        value = draft.textureAlpha,
-                        min = 0.03f,
-                        max = 0.40f,
+                        percent = ThemeKit.intensityPercentForTextureAlpha(draft.textureAlpha),
+                        gold = gold,
                         text = text,
-                        muted = muted
-                    ) {
-                        draft = draft.copy(textureAlpha = it)
+                        muted = muted,
+                        presets = ThemeKit.textureIntensityPresets.map { (presetLabel, presetAlpha) ->
+                            presetLabel to ThemeKit.intensityPercentForTextureAlpha(presetAlpha)
+                        }
+                    ) { percent ->
+                        draft = draft.copy(textureAlpha = ThemeKit.textureAlphaForIntensity(percent))
                     }
                 }
 
                 ThemeSectionLabel("رنگ پایه", muted)
-                if (scope == ThemeScope.NotePaper) {
-                    ThemeSwatchGroups(
-                        groups = ThemeKit.paperSwatchGroups,
-                        allSwatches = ThemeKit.paperSwatches,
-                        selected = draft.primary,
-                        gold = gold,
-                        muted = muted
-                    ) {
-                        draft = draft.copy(primary = it)
-                    }
-                } else {
-                    ThemeSwatchGrid(
-                        presets = ThemeKit.swatchesFor(scope),
-                        selected = draft.primary,
-                        gold = gold,
-                        muted = muted
-                    ) {
-                        draft = draft.copy(primary = it)
+                ThemeSwatchGroups(
+                    groups = ThemeKit.paperSwatchGroups,
+                    allSwatches = ThemeKit.paperSwatches,
+                    selected = draft.primary,
+                    gold = gold,
+                    muted = muted
+                ) { color ->
+                    draft = if (draft.kind == ThemeKind.Pattern) {
+                        draft.copy(primary = color, secondary = autoAccentInt(color))
+                    } else {
+                        draft.copy(primary = color)
                     }
                 }
 
@@ -1574,15 +1512,14 @@ fun ThemeStudioDialog(
                 }
 
                 ThemeSectionLabel("تیرگی", muted)
-                ThemeSliderRow(
+                ThemeIntensitySlider(
                     label = "تیرگی",
-                    value = draft.dim,
-                    min = 0f,
-                    max = 0.55f,
+                    percent = draft.dim.coerceIn(0f, ThemeKit.DIM_MAX) / ThemeKit.DIM_MAX * 100f,
+                    gold = gold,
                     text = text,
                     muted = muted
-                ) {
-                    draft = draft.copy(dim = it)
+                ) { percent ->
+                    draft = draft.copy(dim = percent.coerceIn(0f, 100f) / 100f * ThemeKit.DIM_MAX)
                 }
             }
         },
@@ -1785,42 +1722,6 @@ private fun ThemeChip(
 }
 
 @Composable
-private fun ThemeSwatchGrid(
-    presets: List<ThemeSwatch>,
-    selected: Int,
-    gold: Color,
-    muted: Color,
-    onSelect: (Int) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        presets.chunked(5).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { swatch ->
-                    Box(
-                        Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color(swatch.color))
-                            .border(
-                                if (selected == swatch.color) 2.dp else 1.dp,
-                                if (selected == swatch.color) gold else Color.White.copy(alpha = .18f),
-                                CircleShape
-                            )
-                            .clickable { onSelect(swatch.color) }
-                    )
-                }
-            }
-        }
-
-        Text(
-            presets.firstOrNull { it.color == selected }?.name ?: "دلخواه",
-            color = muted,
-            fontSize = 11.sp
-        )
-    }
-}
-
-@Composable
 private fun ThemeSwatchGroups(
     groups: List<Pair<String, List<ThemeSwatch>>>,
     allSwatches: List<ThemeSwatch>,
@@ -1922,37 +1823,87 @@ private fun ThemeGradientStrip(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ThemeSliderRow(
+private fun ThemeIntensitySlider(
     label: String,
-    value: Float,
-    min: Float,
-    max: Float,
+    percent: Float,
+    gold: Color,
     text: Color,
     muted: Color,
-    onChange: (Float) -> Unit
+    presets: List<Pair<String, Float>> = emptyList(),
+    onPercentChange: (Float) -> Unit
 ) {
+    val safePercent = percent.coerceIn(0f, 100f)
+
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 label,
                 color = text,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
 
-            Text(
-                "${(value * 100).toInt()}٪",
-                color = muted,
-                fontSize = 11.sp
-            )
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(gold.copy(alpha = .18f))
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    ThemeKit.faPercent(safePercent),
+                    color = gold,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
 
         Slider(
-            value = value,
-            onValueChange = onChange,
-            valueRange = min..max,
+            value = safePercent,
+            onValueChange = { changed ->
+                onPercentChange(changed.roundToInt().toFloat().coerceIn(0f, 100f))
+            },
+            valueRange = 0f..100f,
+            colors = SliderDefaults.colors(
+                thumbColor = gold,
+                activeTrackColor = gold,
+                inactiveTrackColor = Color.White.copy(alpha = .18f)
+            ),
             modifier = Modifier.fillMaxWidth()
         )
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("۰٪", color = muted, fontSize = 10.sp)
+            Spacer(Modifier.weight(1f))
+            Text("کم", color = muted, fontSize = 10.sp)
+            Spacer(Modifier.weight(1f))
+            Text("زیاد", color = muted, fontSize = 10.sp)
+            Spacer(Modifier.weight(1f))
+            Text("۱۰۰٪", color = muted, fontSize = 10.sp)
+        }
+
+        if (presets.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                presets.forEach { (presetLabel, presetPercent) ->
+                    val selected = abs(safePercent - presetPercent) <= 2f
+                    ThemeChip(
+                        label = presetLabel,
+                        selected = selected,
+                        gold = gold,
+                        text = text,
+                        onClick = { onPercentChange(presetPercent.coerceIn(0f, 100f)) }
+                    )
+                }
+            }
+        }
     }
 }
+
 // ✅ END OF ThemeKit.kt — اگر این خط را ندیدی، پیام قطع شده؛ ذخیره نکن.
