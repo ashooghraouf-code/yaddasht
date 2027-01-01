@@ -78,6 +78,13 @@ object HabitSchedule {
     /** آیا این الگو از نوع دوره‌ای (هر چند ساعت) است؟ */
     fun isInterval(pattern: String): Boolean = basePattern(pattern) == INTERVAL_HOURS
 
+    /** کدهای نوع هشدار (LeadTime.typeCode) انتخاب‌شده برای این عادت؛ پیش‌فرض سر وقت (۰). */
+    fun leadCodes(habit: Habit): List<Int> =
+        habit.reminderLeads.split(',')
+            .mapNotNull { it.trim().toIntOrNull() }
+            .distinct()
+            .ifEmpty { listOf(0) }
+
     fun dateKey(millis: Long): String {
         val (y, m, d) = FaDate.jalali(millis)
         return "${y.toString().padStart(4, '0')}-" +

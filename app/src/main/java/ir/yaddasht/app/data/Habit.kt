@@ -31,6 +31,9 @@ data class Habit(
     // برای EVERY_N
     val everyNDays: Int = 1,
 
+    // کدهای LeadTime انتخاب‌شده برای هشدارهای زنگ‌دار، جدا با کاما. پیش‌فرض "0" = سر وقت.
+    val reminderLeads: String = "0",
+
     val cueText: String = "",
     val rewardText: String = "",
 
