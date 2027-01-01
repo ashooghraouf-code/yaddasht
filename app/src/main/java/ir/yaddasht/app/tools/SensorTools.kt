@@ -484,6 +484,10 @@ internal fun ExtraToolContent(id: String) {
         "prayertimes" -> PrayerTimesTool()
         "occasions" -> OccasionsTool()
         "khums" -> KhumsTool()
+        "img2pdf" -> ImgToPdfTool()
+        "pdf2img" -> PdfToImgTool()
+        "pdfinfo" -> PdfInfoTool()
+        "pdfmerge" -> PdfMergeTool()
         else -> ResultBox("ابزار", "این ابزار هنوز آماده نیست", Tb.muted)
     }
 }
