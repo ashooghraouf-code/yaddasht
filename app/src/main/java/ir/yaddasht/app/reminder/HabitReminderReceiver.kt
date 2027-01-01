@@ -26,6 +26,7 @@ class HabitReminderReceiver : BroadcastReceiver() {
 
         val title = intent.getStringExtra(HabitReminderScheduler.EXTRA_HABIT_TITLE).orEmpty()
         val emoji = intent.getStringExtra(HabitReminderScheduler.EXTRA_HABIT_EMOJI).orEmpty()
+        val leadMinutes = intent.getIntExtra(HabitReminderScheduler.EXTRA_HABIT_LEAD, 0)
 
         ReminderScheduler.ensureChannel(context)
 
@@ -37,10 +38,14 @@ class HabitReminderReceiver : BroadcastReceiver() {
                 val db = AppDatabase.get(app)
                 val habit = db.habitDao().getHabitByIdSync(habitId)
 
-                showNotification(app, habitId, title, emoji)
+                showNotification(app, habitId, title, emoji, leadMinutes)
 
                 if (habit != null && !habit.archived) {
-                    HabitReminderScheduler.schedule(app, habit, System.currentTimeMillis())
+                    // فقط زنگ اصلی (سر وقت) نوبت بعدی را می‌چیند؛ زنگ‌های «قبل از موعد»
+                    // نباید نوبت جاری را جابه‌جا کنند.
+                    if (leadMinutes == 0) {
+                        HabitReminderScheduler.schedule(app, habit, System.currentTimeMillis())
+                    }
                 }
             } catch (_: Exception) {
             } finally {
@@ -49,7 +54,13 @@ class HabitReminderReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun showNotification(context: Context, habitId: Long, title: String, emoji: String) {
+    private fun showNotification(
+        context: Context,
+        habitId: Long,
+        title: String,
+        emoji: String,
+        leadMinutes: Int
+    ) {
         val openIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
 
         val openPi: PendingIntent? = if (openIntent != null) {
@@ -91,11 +102,26 @@ class HabitReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val body = "برنامه‌ریز چراغ راه منتظر تیک توست 🌱"
+        val leadLabel = when {
+            leadMinutes <= 0 -> ""
+            leadMinutes < 60 -> "$leadMinutes دقیقه دیگر"
+            leadMinutes < 1440 -> "${leadMinutes / 60} ساعت دیگر"
+            else -> "${leadMinutes / 1440} روز دیگر"
+        }
+        val body = if (leadLabel.isBlank()) {
+            "برنامه‌ریز چراغ راه منتظر تیک توست 🌱"
+        } else {
+            "برنامه‌ریز • $leadLabel"
+        }
+        val notifTitle = if (leadLabel.isBlank()) {
+            "$emoji زمان عادت: $title"
+        } else {
+            "$emoji $leadLabel: $title"
+        }
 
         val builder = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("$emoji زمان عادت: $title")
+            .setContentTitle(notifTitle)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)

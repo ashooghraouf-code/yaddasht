@@ -18,6 +18,7 @@ object HabitReminderScheduler {
     const val EXTRA_HABIT_TITLE = "habit_title"
     const val EXTRA_HABIT_EMOJI = "habit_emoji"
     const val EXTRA_TRIGGER_TIME = "trigger_time"
+    const val EXTRA_HABIT_LEAD = "habit_lead"
 
     private const val RECEIVER_CLASS = "ir.yaddasht.app.reminder.HabitReminderReceiver"
 
@@ -40,6 +41,8 @@ object HabitReminderScheduler {
 
     fun schedule(context: Context, habit: Habit, from: Long = System.currentTimeMillis()) {
         val app = context.applicationContext
+        // هشدارهای قبلی (از جمله زنگ‌های «قبل از موعد») پاک و دوباره چیده می‌شوند.
+        cancelLeads(app, habit.id)
         val trigger = HabitSchedule.nextTriggerMillis(habit, from)
 
         if (trigger == null) {
@@ -47,7 +50,25 @@ object HabitReminderScheduler {
             return
         }
 
-        setAlarm(app, habit.id, habit.title, habit.emoji, trigger, dailyCode(habit.id))
+        val codes = HabitSchedule.leadCodes(habit)
+        val leads = codes.mapNotNull { code -> LeadTime.values().firstOrNull { it.typeCode == code } }
+            .ifEmpty { listOf(LeadTime.NONE) }
+
+        leads.forEach { lead ->
+            val alarmTime = trigger - lead.minutes * 60_000L
+            // زنگ اصلی همیشه؛ زنگ‌های «قبل از موعد» فقط اگر هنوز نگذشته باشند.
+            if (lead == LeadTime.NONE || alarmTime > from) {
+                setAlarm(
+                    app,
+                    habit.id,
+                    habit.title,
+                    habit.emoji,
+                    alarmTime,
+                    leadCode(habit.id, lead.typeCode),
+                    leadMinutes = lead.minutes
+                )
+            }
+        }
     }
 
     fun scheduleOneShot(
@@ -64,6 +85,13 @@ object HabitReminderScheduler {
         val app = context.applicationContext
         cancelCode(app, dailyCode(habitId))
         cancelCode(app, oneShotCode(habitId))
+        cancelLeads(app, habitId)
+    }
+
+    private fun cancelLeads(context: Context, habitId: Long) {
+        LeadTime.values().forEach { lead ->
+            cancelCode(context, leadCode(habitId, lead.typeCode))
+        }
     }
 
     private fun setAlarm(
@@ -72,7 +100,8 @@ object HabitReminderScheduler {
         title: String,
         emoji: String,
         trigger: Long,
-        code: Int
+        code: Int,
+        leadMinutes: Int = 0
     ) {
         val intent = Intent()
         intent.setClassName(context, RECEIVER_CLASS)
@@ -80,6 +109,7 @@ object HabitReminderScheduler {
         intent.putExtra(EXTRA_HABIT_TITLE, title)
         intent.putExtra(EXTRA_HABIT_EMOJI, emoji)
         intent.putExtra(EXTRA_TRIGGER_TIME, trigger)
+        intent.putExtra(EXTRA_HABIT_LEAD, leadMinutes)
 
         val pi = PendingIntent.getBroadcast(
             context,
@@ -116,6 +146,8 @@ object HabitReminderScheduler {
 
     private fun dailyCode(habitId: Long): Int = 1_000_000_000 + habitId.toInt()
     private fun oneShotCode(habitId: Long): Int = 1_200_000_000 + habitId.toInt()
+    private fun leadCode(habitId: Long, typeCode: Int): Int =
+        1_500_000_000 + (habitId.toInt() % 1_000_000) * 10 + typeCode
 
     private fun canExact(am: AlarmManager): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
