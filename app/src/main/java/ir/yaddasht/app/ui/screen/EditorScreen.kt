@@ -1802,12 +1802,9 @@ fun EditorScreen(
                             "۹:۱۶" to 9f / 16f
                         )
                         cropOptions.forEach { (label, aspect) ->
-                            FilterChip(
-                                selected = editCropAspect == aspect,
-                                onClick = { editCropAspect = aspect },
-                                label = { Text(label) },
-                                enabled = !editBusy
-                            )
+                            LeadToggleChip(label, editCropAspect == aspect) {
+                                if (!editBusy) editCropAspect = aspect
+                            }
                         }
                     }
 
@@ -1826,12 +1823,9 @@ fun EditorScreen(
                             "۴۰۰" to 400
                         )
                         sizeOptions.forEach { (label, dim) ->
-                            FilterChip(
-                                selected = editMaxDimension == dim,
-                                onClick = { editMaxDimension = dim },
-                                label = { Text(label) },
-                                enabled = !editBusy
-                            )
+                            LeadToggleChip(label, editMaxDimension == dim) {
+                                if (!editBusy) editMaxDimension = dim
+                            }
                         }
                     }
 

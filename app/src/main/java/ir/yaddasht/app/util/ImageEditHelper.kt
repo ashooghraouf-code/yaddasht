@@ -55,34 +55,40 @@ object ImageEditHelper {
         var out: FileOutputStream? = null
         var result: File? = null
         try {
-            bitmap = decodeSampled(source, DECODE_MAX_DIM) ?: return null
+            var bmp: Bitmap = decodeSampled(source, DECODE_MAX_DIM) ?: return null
+            bitmap = bmp
 
-            val exifFixed = rotate(bitmap, orientationDegrees(source))
-            if (exifFixed !== bitmap) bitmap.recycle()
-            bitmap = exifFixed
+            val exifFixed = rotate(bmp, orientationDegrees(source))
+            if (exifFixed !== bmp) bmp.recycle()
+            bmp = exifFixed
+            bitmap = bmp
 
-            val rotated = rotate(bitmap, spec.rotationDegrees)
-            if (rotated !== bitmap) bitmap.recycle()
-            bitmap = rotated
+            val rotated = rotate(bmp, spec.rotationDegrees)
+            if (rotated !== bmp) bmp.recycle()
+            bmp = rotated
+            bitmap = bmp
 
             spec.cropAspect?.let { aspect ->
-                val cropped = centerCropToAspect(bitmap, aspect)
-                if (cropped !== bitmap) bitmap.recycle()
-                bitmap = cropped
+                val cropped = centerCropToAspect(bmp, aspect)
+                if (cropped !== bmp) bmp.recycle()
+                bmp = cropped
+                bitmap = bmp
             }
 
             if (spec.maxDimension > 0) {
-                val resized = scaleDown(bitmap, spec.maxDimension)
-                if (resized !== bitmap) bitmap.recycle()
-                bitmap = resized
+                val resized = scaleDown(bmp, spec.maxDimension)
+                if (resized !== bmp) bmp.recycle()
+                bmp = resized
+                bitmap = bmp
             }
 
-            val flat = flatten(bitmap)
-            if (flat !== bitmap) bitmap.recycle()
-            bitmap = flat
+            val flat = flatten(bmp)
+            if (flat !== bmp) bmp.recycle()
+            bmp = flat
+            bitmap = bmp
 
             out = FileOutputStream(tmp)
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)) return null
+            if (!bmp.compress(Bitmap.CompressFormat.JPEG, 88, out)) return null
             out.flush()
             out.close()
             out = null
