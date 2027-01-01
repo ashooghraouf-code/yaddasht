@@ -48,6 +48,9 @@ internal val ALL_TOOLS = listOf(
     Tool("aes", "رمزنگاری AES-256", "رمزنگاری متن محلی", "🛡️", Cat.SECURITY, Tb.teal),
     Tool("device", "اطلاعات دستگاه", "باتری، حافظه، پردازنده", "📱", Cat.SYSTEM, Tb.teal),
     Tool("qibla", "قبله‌نما", "جهت کعبه با قطب‌نما", "🕋", Cat.ISLAMIC, Tb.green),
+    Tool("prayertimes", "اوقات شرعی", "اذان صبح، ظهر، مغرب و نیمه‌شب", "🕌", Cat.ISLAMIC, Tb.teal),
+    Tool("occasions", "مناسبت‌ها", "مناسبت‌های ایرانی و اسلامی", "🗓️", Cat.ISLAMIC, Tb.gold),
+    Tool("khums", "خمس و زکات", "خمس، فطریه، زکات", "💰", Cat.ISLAMIC, Tb.green),
     Tool("tasbih", "تسبیح دیجیتال", "شمارنده با لرزش", "📿", Cat.ISLAMIC, Tb.gold),
     Tool("water", "شمارگر آب", "هدف روزانهٔ نوشیدن", "💧", Cat.LIFE, Tb.teal),
     Tool("habit", "عادت روزانه", "زنجیرهٔ انجام کار", "✅", Cat.LIFE, Tb.green)
