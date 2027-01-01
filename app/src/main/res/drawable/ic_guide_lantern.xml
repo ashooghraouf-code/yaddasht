@@ -1,0 +1,46 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- warm glow field behind the lantern (very soft, flat) -->
+    <path android:fillColor="#FFE9A8" android:fillAlpha="0.55"
+        android:pathData="M54,54 m-44,0 a44,44 0 1,1 88,0 a44,44 0 1,1 -88,0 Z" />
+    <!-- short bold rays around the upper half -->
+    <path android:strokeColor="#111111" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M8,50 L19,50" />
+    <path android:strokeColor="#111111" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M89,50 L100,50" />
+    <path android:strokeColor="#111111" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M17,28 L26,37" />
+    <path android:strokeColor="#111111" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M91,28 L82,37" />
+    <path android:strokeColor="#111111" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M34,12 L39,23" />
+    <path android:strokeColor="#111111" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M74,12 L69,23" />
+    <!-- top knob and stem -->
+    <path android:fillColor="#111111"
+        android:pathData="M54,14.5 m-5,0 a5,5 0 1,1 10,0 a5,5 0 1,1 -10,0 Z" />
+    <path android:fillColor="#111111"
+        android:pathData="M52,18 L56,18 L56,25 L52,25 Z" />
+    <!-- chimney cap and top band -->
+    <path android:fillColor="#111111"
+        android:pathData="M42,24 L66,24 L62,34 L46,34 Z" />
+    <path android:fillColor="#111111"
+        android:pathData="M38,34 L70,34 L70,40 L38,40 Z" />
+    <!-- warm glass -->
+    <path android:fillColor="#FFC21C" android:strokeColor="#111111" android:strokeWidth="4"
+        android:pathData="M39,40 C37,52 40,62 44,68 L64,68 C68,62 71,52 69,40 Z" />
+    <!-- inner glow -->
+    <path android:fillColor="#FFD94D"
+        android:pathData="M45,44 C44,52 45.5,61 48,65 L60,65 C62.5,61 64,52 63,44 Z" />
+    <!-- flame -->
+    <path android:fillColor="#FFF3B0"
+        android:pathData="M54,44 C57.5,50 59.5,54.5 58,59 C56.8,62.5 51.2,62.5 50,59 C48.5,54.5 50.5,50 54,44 Z" />
+    <!-- bottom band, base and foot -->
+    <path android:fillColor="#111111"
+        android:pathData="M38,68 L70,68 L70,74 L38,74 Z" />
+    <path android:fillColor="#111111"
+        android:pathData="M34,74 L74,74 L64,92 L44,92 Z" />
+    <path android:fillColor="#111111"
+        android:pathData="M41,92 L67,92 L67,98 L41,98 Z" />
+</vector>

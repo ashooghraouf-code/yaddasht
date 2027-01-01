@@ -2625,9 +2625,9 @@ private fun HomeHeader(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                        painter = painterResource(id = R.drawable.ic_guide_lantern),
                         contentDescription = "راهنمای چراغ راه",
-                        modifier = Modifier.size(30.dp),
+                        modifier = Modifier.size(32.dp),
                         tint = Color.Unspecified
                     )
                 }
@@ -2714,9 +2714,9 @@ private fun AppGuideDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                        painter = painterResource(id = R.drawable.ic_guide_lantern),
                         contentDescription = null,
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier.size(28.dp),
                         tint = Color.Unspecified
                     )
                 }
