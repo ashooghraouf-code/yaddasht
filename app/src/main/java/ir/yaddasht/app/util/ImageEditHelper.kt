@@ -129,8 +129,8 @@ object ImageEditHelper {
         if (srcW <= 0 || srcH <= 0) return Rect(0, 0, 0, 0)
         if (!spec.isCropActive) return Rect(0, 0, srcW, srcH)
 
-        val cw: Int
-        val ch: Int
+        var cw: Int
+        var ch: Int
         if (spec.useFreeCrop) {
             cw = (srcW * spec.freeCropWidthFraction.coerceIn(0.05f, 1f)).roundToInt()
             ch = (srcH * spec.freeCropHeightFraction.coerceIn(0.05f, 1f)).roundToInt()
