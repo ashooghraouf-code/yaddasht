@@ -83,7 +83,7 @@ import kotlin.math.sin
 import kotlin.math.tan
 
 // ---------------- پالت ----------------
-private object Tb {
+internal object Tb {
     val bg = Color(0xFF0E1116)
     val surface = Color(0xFF161B22)
     val card = Color(0xFF1C2330)
@@ -95,23 +95,6 @@ private object Tb {
     val text = Color(0xFFE6EDF3)
     val muted = Color(0xFF8B949E)
 }
-
-private enum class Cat(val fa: String) { CALC("محاسبه"), CONVERT("تبدیل"), ISLAMIC("اسلامی"), TEXT("متن"), LIFE("زندگی") }
-
-private data class Tool(val id: String, val title: String, val subtitle: String, val emoji: String, val cat: Cat, val accent: Color)
-
-private val ALL_TOOLS = listOf(
-    Tool("calc", "ماشین‌حساب", "عملیات کامل + تاریخچه", "🧮", Cat.CALC, Tb.gold),
-    Tool("percent", "درصد و تخفیف", "سود، مالیات، تخفیف", "💯", Cat.CALC, Tb.teal),
-    Tool("split", "تقسیم صورت‌حساب", "با انعام و نفرات", "🍽️", Cat.CALC, Tb.green),
-    Tool("unit", "تبدیل واحد", "طول، وزن، دما، سرعت", "📏", Cat.CONVERT, Tb.teal),
-    Tool("date", "فاصلهٔ تاریخ", "سن و روزهای باقی‌مانده", "📅", Cat.CONVERT, Tb.gold),
-    Tool("qibla", "قبله‌نما", "جهت کعبه با قطب‌نما", "🕋", Cat.ISLAMIC, Tb.green),
-    Tool("tasbih", "تسبیح دیجیتال", "شمارنده با لرزش", "📿", Cat.ISLAMIC, Tb.gold),
-    Tool("text", "ابزار متن", "شمارش و عدد به حروف", "🔤", Cat.TEXT, Tb.teal),
-    Tool("water", "شمارگر آب", "هدف روزانهٔ نوشیدن", "💧", Cat.LIFE, Tb.teal),
-    Tool("habit", "عادت روزانه", "زنجیرهٔ انجام کار", "✅", Cat.LIFE, Tb.green)
-)
 
 class ToolboxActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -144,7 +127,7 @@ private fun ToolHome(onOpen: (Tool) -> Unit) {
             Text("🧰", fontSize = 26.sp); Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("جعبه‌ابزار", color = Tb.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("ابزارهای کاربردی آفلاین", color = Tb.muted, fontSize = 12.sp)
+                Text("${ALL_TOOLS.size.faNum()} ابزار کاربردی آفلاین", color = Tb.muted, fontSize = 12.sp)
             }
         }
         Row(
@@ -159,7 +142,7 @@ private fun ToolHome(onOpen: (Tool) -> Unit) {
                 decorationBox = { inner -> Box { if (query.isEmpty()) Text("🔍 جستجوی ابزار…", color = Tb.muted, fontSize = 14.sp); inner() } }
             )
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CatChip("همه", cat == null) { cat = null }
             Cat.entries.forEach { c -> CatChip(c.fa, cat == c) { cat = if (cat == c) null else c } }
         }
@@ -205,16 +188,37 @@ private fun ToolScreen(tool: Tool, onBack: () -> Unit) {
         }
         Box(Modifier.fillMaxSize().padding(16.dp)) {
             when (tool.id) {
-                "calc" -> CalcTool()
+                "calc" -> ScientificCalcTool()
                 "percent" -> PercentTool()
+                "loan" -> LoanTool()
+                "salary" -> SalaryTool()
+                "health" -> HealthTool()
+                "age" -> AgeTool()
+                "algebra" -> AlgebraTool()
                 "split" -> SplitTool()
-                "unit" -> UnitTool()
-                "date" -> DateTool()
+                "unit" -> UnitConverterTool()
+                "bases" -> BaseTool()
+                "dateconv" -> DateConvertTool()
+                "words" -> WordsTool()
+                "text" -> TextLabTool()
+                "encode" -> EncodeTool()
+                "json" -> JsonTool()
+                "regex" -> RegexTool()
+                "hash" -> HashTool()
+                "diff" -> DiffTool()
+                "devgen" -> DevGenTool()
+                "stopwatch" -> StopwatchTool()
+                "timer" -> TimerTool()
+                "pomodoro" -> PomodoroTool()
+                "worldclock" -> WorldClockTool()
+                "passgen" -> PassGenTool()
+                "aes" -> AesTool()
+                "device" -> DeviceInfoTool()
                 "qibla" -> QiblaTool()
                 "tasbih" -> TasbihTool()
-                "text" -> TextTool()
                 "water" -> WaterTool()
                 "habit" -> HabitTool()
+                else -> ExtraToolContent(tool.id)
             }
         }
     }
@@ -284,7 +288,7 @@ private fun CalcTool() {
 }
 
 @Composable
-private fun KeyBtn(label: String, modifier: Modifier, bg: Color, fg: Color, onClick: () -> Unit) {
+internal fun KeyBtn(label: String, modifier: Modifier, bg: Color, fg: Color, onClick: () -> Unit) {
     Box(modifier.height(54.dp).clip(RoundedCornerShape(12.dp)).background(bg).border(1.dp, Tb.border, RoundedCornerShape(12.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(label, color = fg, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     }
@@ -340,24 +344,36 @@ private fun calcEvaluate(input: String): Double {
 
 // ================= ۲) درصد =================
 @Composable
-private fun PercentTool() {
+internal fun PercentTool() {
     var amount by remember { mutableStateOf("") }
     var percent by remember { mutableStateOf("") }
+    var cost by remember { mutableStateOf("") }
     var mode by remember { mutableIntStateOf(0) }
-    val a = amount.toDoubleOrNull(); val p = percent.toDoubleOrNull()
-    val out = when {
-        a == null || p == null -> "—"
-        mode == 0 -> fmt(a - a * p / 100.0)
-        mode == 1 -> fmt(a + a * p / 100.0)
-        else -> fmt(a * p / 100.0)
+    val a = amount.toNum(); val p = percent.toNum()
+    val modes = listOf("تخفیف", "مالیات/افزودن", "درصدِ عدد", "سود")
+    val out: String
+    val extra: String
+    when {
+        mode == 3 -> {
+            val c = cost.toNum()
+            if (a == null || c == null || c == 0.0) { out = "—"; extra = "" }
+            else { val profit = a - c; out = money(profit); extra = "درصد سود: ${faDigits(String.format("%.1f", profit / c * 100))}٪" }
+        }
+        a == null || p == null -> { out = "—"; extra = "" }
+        mode == 0 -> { out = money(a - a * p / 100.0); extra = "مبلغ تخفیف: ${money(a * p / 100.0)}" }
+        mode == 1 -> { out = money(a + a * p / 100.0); extra = "مبلغ مالیات: ${money(a * p / 100.0)}" }
+        else -> { out = faDigits(formatGrouped(a * p / 100.0, 2)); extra = "" }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SegBtn("تخفیف", mode == 0) { mode = 0 }; SegBtn("افزودن", mode == 1) { mode = 1 }; SegBtn("درصدِ عدد", mode == 2) { mode = 2 }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            modes.forEachIndexed { i, m -> SegBtn(m, mode == i) { mode = i } }
         }
-        Spacer(Modifier.height(14.dp)); NumField("مبلغ اصلی", amount) { amount = it }
-        Spacer(Modifier.height(10.dp)); NumField("درصد %", percent) { percent = it }
+        Spacer(Modifier.height(14.dp))
+        NumField(if (mode == 3) "قیمت فروش" else "مبلغ اصلی", amount) { amount = it }
+        if (mode == 3) { Spacer(Modifier.height(10.dp)); NumField("قیمت خرید", cost) { cost = it } }
+        else { Spacer(Modifier.height(10.dp)); NumField("درصد %", percent) { percent = it } }
         Spacer(Modifier.height(16.dp)); ResultBox("نتیجه", out, Tb.gold)
+        if (extra.isNotEmpty()) { Spacer(Modifier.height(8.dp)); ResultBox("جزئیات", extra, Tb.muted) }
     }
 }
 
@@ -400,14 +416,12 @@ private fun UnitTool() {
     val v = value.toDoubleOrNull() ?: 0.0
     val res = if (group == "دما") convertTemp(v, from, to) else fmt(v * units.first { it.name == from }.factor / units.first { it.name == to }.factor)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // ✅ اصلاح: horizontalScroll + import
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             UNIT_GROUPS.keys.forEach { g -> SegBtn(g, group == g) { group = g } }
         }
         Spacer(Modifier.height(14.dp)); NumField("مقدار", value) { value = it }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // ✅ اصلاح: modifier به‌عنوان پارامتر
             Picker("از", from, units.map { it.name }, Modifier.weight(1f)) { from = it }
             Picker("به", to, units.map { it.name }, Modifier.weight(1f)) { to = it }
         }
@@ -420,7 +434,7 @@ private fun convertTemp(v: Double, from: String, to: String): String {
     return fmt(out)
 }
 @Composable
-private fun Picker(label: String, sel: String, opts: List<String>, modifier: Modifier = Modifier, onSel: (String) -> Unit) {
+internal fun Picker(label: String, sel: String, opts: List<String>, modifier: Modifier = Modifier, onSel: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         OutlinedButtonRow(label, sel) { open = true }
@@ -434,7 +448,7 @@ private fun Picker(label: String, sel: String, opts: List<String>, modifier: Mod
     }
 }
 @Composable
-private fun OutlinedButtonRow(label: String, sel: String, onClick: () -> Unit) {
+internal fun OutlinedButtonRow(label: String, sel: String, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tb.surface).border(1.dp, Tb.border, RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(12.dp)) {
         Text(label, color = Tb.muted, fontSize = 11.sp); Text(sel, color = Tb.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
@@ -493,12 +507,10 @@ private fun QiblaTool() {
             }
             override fun onAccuracyChanged(s: Sensor?, a: Int) {}
         }
-        // ✅ اصلاح: متغیر صریح + بررسی null
         if (sm != null && sensor != null) sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
         onDispose { sm?.unregisterListener(listener) }
     }
     val qibla = qiblaBearing(lat, lng)
-    // ✅ اصلاح: relative به Float
     val relative = (((qibla - azimuth) % 360.0 + 360.0) % 360.0).toFloat()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         if (!located) {
@@ -515,7 +527,6 @@ private fun QiblaTool() {
         if (!hasSensor) Text("این دستگاه سنسور قطب‌نما ندارد؛ فقط زاویهٔ ثابت نمایش داده می‌شود.", color = Tb.muted, fontSize = 11.sp, textAlign = TextAlign.Center)
     }
 }
-// ✅ اصلاح: حذف @Composable
 private fun fetchOnce(context: Context, onResult: (Double, Double) -> Unit) {
     try {
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -555,7 +566,7 @@ private fun TasbihTool() {
         Spacer(Modifier.height(20.dp)); OutlinedButtonRow("صفر کردن", "شروع دوباره") { count = 0 }
     }
 }
-private fun vibrate(context: Context) {
+internal fun vibrate(context: Context) {
     try {
         val v: Vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
@@ -631,27 +642,26 @@ private fun HabitTool() {
 
 // ================= مشترک =================
 @Composable
-private fun NumField(label: String, value: String, onChange: (String) -> Unit) {
+internal fun NumField(label: String, value: String, onChange: (String) -> Unit) {
     OutlinedTextField(value = value, onValueChange = onChange, label = { Text(label, color = Tb.muted) },
         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Tb.text, unfocusedTextColor = Tb.text, focusedBorderColor = Tb.gold, unfocusedBorderColor = Tb.border, cursorColor = Tb.gold))
 }
-// ✅ اصلاح: modifier به‌عنوان پارامتر (حل weight خارج از scope)
 @Composable
-private fun ResultBox(label: String, value: String, color: Color, modifier: Modifier = Modifier.fillMaxWidth()) {
+internal fun ResultBox(label: String, value: String, color: Color, modifier: Modifier = Modifier.fillMaxWidth()) {
     Column(modifier.clip(RoundedCornerShape(14.dp)).background(Tb.surface).border(1.dp, Tb.border, RoundedCornerShape(14.dp)).padding(14.dp)) {
         Text(label, color = Tb.muted, fontSize = 12.sp); Spacer(Modifier.height(4.dp)); Text(value, color = color, fontSize = 22.sp, fontWeight = FontWeight.Bold)
     }
 }
 @Composable
-private fun SegBtn(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun SegBtn(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(Modifier.clip(RoundedCornerShape(10.dp)).background(if (selected) Tb.gold else Tb.surface).border(1.dp, if (selected) Tb.gold else Tb.border, RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)) {
         Text(label, color = if (selected) Tb.bg else Tb.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
-private fun fmt(d: Double): String { if (d.isNaN() || d.isInfinite()) return "—"; return if (d == d.toLong().toDouble()) d.toLong().toString() else String.format("%.2f", d) }
-private fun Int.faNum(): String { val map = "۰۱۲۳۴۵۶۷۸۹"; return this.toString().map { if (it.isDigit()) map[it - '0'] else it }.joinToString("") }
-private fun numToFa(n: Long): String {
+internal fun fmt(d: Double): String { if (d.isNaN() || d.isInfinite()) return "—"; return if (d == d.toLong().toDouble()) d.toLong().toString() else String.format("%.2f", d) }
+internal fun Int.faNum(): String { val map = "۰۱۲۳۴۵۶۷۸۹"; return this.toString().map { if (it.isDigit()) map[it - '0'] else it }.joinToString("") }
+internal fun numToFa(n: Long): String {
     if (n == 0L) return "صفر"
     val neg = n < 0; val x = abs(n)
     val ones = arrayOf("", "یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نه", "ده", "یازده", "دوازده", "سیزده", "چهارده", "پانزده", "شانزده", "هفده", "هجده", "نوزده")

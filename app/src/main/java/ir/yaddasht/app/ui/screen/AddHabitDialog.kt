@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.yaddasht.app.data.Habit
 import ir.yaddasht.app.data.HabitSchedule
+import ir.yaddasht.app.reminder.LeadTime
 import ir.yaddasht.app.ui.theme.DeepGreenSoft
 import ir.yaddasht.app.ui.theme.Ink
 import ir.yaddasht.app.ui.theme.LalezarFont
@@ -96,6 +97,7 @@ fun AddHabitDialog(
 ) {
     val initialBase = HabitSchedule.basePattern(initial?.pattern ?: "DAILY")
     val initialReminderMin = HabitSchedule.reminderMinutes(initial?.pattern ?: "")
+    val initialIntervalAnchor = HabitSchedule.intervalAnchorMinutes(initial?.pattern ?: "") ?: (9 * 60)
 
     var title by remember { mutableStateOf(initial?.title ?: "") }
     var emoji by remember { mutableStateOf(initial?.emoji ?: "✅") }
@@ -113,6 +115,21 @@ fun AddHabitDialog(
     var reminderEnabled by remember { mutableStateOf(initialReminderMin != null) }
     var remindHour by remember { mutableIntStateOf(initialReminderMin?.let { it / 60 } ?: 21) }
     var remindMinute by remember { mutableIntStateOf(initialReminderMin?.let { it % 60 } ?: 0) }
+    var intervalHours by remember {
+        mutableIntStateOf(
+            HabitSchedule.intervalHours(initial?.pattern ?: "").takeIf { it > 0 } ?: 8
+        )
+    }
+    var startHour by remember { mutableIntStateOf(initialIntervalAnchor / 60) }
+    var startMinute by remember { mutableIntStateOf(initialIntervalAnchor % 60) }
+    var leads by remember {
+        mutableStateOf(
+            (initial?.reminderLeads ?: "0").split(',')
+                .mapNotNull { it.trim().toIntOrNull() }
+                .let { codes -> LeadTime.values().filter { it.typeCode in codes }.toSet() }
+                .ifEmpty { setOf(LeadTime.NONE) }
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -230,10 +247,66 @@ fun AddHabitDialog(
                 }
 
                 Text("الگو", fontSize = 12.sp, color = MutedGreenText, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     SmallChip("هر روز", pattern == "DAILY") { pattern = "DAILY" }
+                    SmallChip("یک روز در میان", pattern == "EVERY_N" && everyN == 2) {
+                        pattern = "EVERY_N"
+                        everyN = 2
+                    }
+                    SmallChip("هر N روز", pattern == "EVERY_N" && everyN != 2) {
+                        pattern = "EVERY_N"
+                        if (everyN == 2) everyN = 3
+                    }
+                    SmallChip("هر چند ساعت", pattern == "INTERVAL_HOURS") { pattern = "INTERVAL_HOURS" }
                     SmallChip("روزهای خاص", pattern == "WEEKLY_DAYS") { pattern = "WEEKLY_DAYS" }
-                    SmallChip("هر N روز", pattern == "EVERY_N") { pattern = "EVERY_N" }
+                    SmallChip("روزهای زوج", pattern == "EVEN_DAYS") { pattern = "EVEN_DAYS" }
+                    SmallChip("روزهای فرد", pattern == "ODD_DAYS") { pattern = "ODD_DAYS" }
+                }
+
+                if (pattern == "INTERVAL_HOURS") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("هر", fontSize = 13.sp)
+                        Spacer(Modifier.width(6.dp))
+                        OutlinedTextField(
+                            value = intervalHours.toString(),
+                            onValueChange = {
+                                intervalHours = (it.filter { ch -> ch.isDigit() }.toIntOrNull() ?: 1)
+                                    .coerceIn(1, HabitSchedule.MAX_INTERVAL_HOURS)
+                            },
+                            label = { Text("ساعت") },
+                            singleLine = true,
+                            modifier = Modifier.width(80.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("ساعت یک‌بار", fontSize = 13.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("شروع از ساعت", fontSize = 13.sp)
+                        Spacer(Modifier.width(6.dp))
+                        OutlinedTextField(
+                            value = startHour.toString(),
+                            onValueChange = { startHour = it.filter { ch -> ch.isDigit() }.toIntOrNull()?.coerceIn(0, 23) ?: 0 },
+                            label = { Text("ساعت") },
+                            singleLine = true,
+                            modifier = Modifier.width(80.dp)
+                        )
+                        Text(" : ", fontSize = 18.sp, color = PaperWhite)
+                        OutlinedTextField(
+                            value = startMinute.toString(),
+                            onValueChange = { startMinute = it.filter { ch -> ch.isDigit() }.toIntOrNull()?.coerceIn(0, 59) ?: 0 },
+                            label = { Text("دقیقه") },
+                            singleLine = true,
+                            modifier = Modifier.width(80.dp)
+                        )
+                    }
+                    Text(
+                        "از ساعت ${startHour.toString().padStart(2, '0')}:${startMinute.toString().padStart(2, '0')} هر $intervalHours ساعت یک‌بار زنگ‌دار می‌شود",
+                        fontSize = 11.sp,
+                        color = Saffron
+                    )
                 }
 
                 if (pattern == "WEEKLY_DAYS") {
@@ -271,39 +344,55 @@ fun AddHabitDialog(
                             modifier = Modifier.width(80.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("روز یک‌بار", fontSize = 13.sp)
+                        Text(if (everyN == 2) "روز یک‌بار (یک روز در میان)" else "روز یک‌بار", fontSize = 13.sp)
                     }
                 }
 
                 Text("⏰ یادآور ساعتی", fontSize = 12.sp, color = MutedGreenText, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SmallChip("بدون یادآور", !reminderEnabled) { reminderEnabled = false }
-                    SmallChip("با یادآور", reminderEnabled) { reminderEnabled = true }
-                }
+                if (pattern != "INTERVAL_HOURS") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SmallChip("بدون یادآور", !reminderEnabled) { reminderEnabled = false }
+                        SmallChip("با یادآور", reminderEnabled) { reminderEnabled = true }
+                    }
 
-                if (reminderEnabled) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = remindHour.toString(),
-                            onValueChange = { remindHour = it.filter { ch -> ch.isDigit() }.toIntOrNull()?.coerceIn(0, 23) ?: 0 },
-                            label = { Text("ساعت") },
-                            singleLine = true,
-                            modifier = Modifier.width(90.dp)
-                        )
-                        Text(" : ", fontSize = 18.sp, color = PaperWhite)
-                        OutlinedTextField(
-                            value = remindMinute.toString(),
-                            onValueChange = { remindMinute = it.filter { ch -> ch.isDigit() }.toIntOrNull()?.coerceIn(0, 59) ?: 0 },
-                            label = { Text("دقیقه") },
-                            singleLine = true,
-                            modifier = Modifier.width(90.dp)
+                    if (reminderEnabled) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = remindHour.toString(),
+                                onValueChange = { remindHour = it.filter { ch -> ch.isDigit() }.toIntOrNull()?.coerceIn(0, 23) ?: 0 },
+                                label = { Text("ساعت") },
+                                singleLine = true,
+                                modifier = Modifier.width(90.dp)
+                            )
+                            Text(" : ", fontSize = 18.sp, color = PaperWhite)
+                            OutlinedTextField(
+                                value = remindMinute.toString(),
+                                onValueChange = { remindMinute = it.filter { ch -> ch.isDigit() }.toIntOrNull()?.coerceIn(0, 59) ?: 0 },
+                                label = { Text("دقیقه") },
+                                singleLine = true,
+                                modifier = Modifier.width(90.dp)
+                            )
+                        }
+                        Text(
+                            "سر ساعت ${remindHour.toString().padStart(2, '0')}:${remindMinute.toString().padStart(2, '0')} نوتیفیکیشن زنگ‌دار می‌گیری",
+                            fontSize = 11.sp,
+                            color = Saffron
                         )
                     }
-                    Text(
-                        "سر ساعت ${remindHour.toString().padStart(2, '0')}:${remindMinute.toString().padStart(2, '0')} نوتیفیکیشن زنگ‌دار می‌گیری",
-                        fontSize = 11.sp,
-                        color = Saffron
-                    )
+                }
+
+                if (reminderEnabled || pattern == "INTERVAL_HOURS") {
+                    Text("🔔 زنگ هشدار (چند تا می‌تونی تیک بزنی)", fontSize = 12.sp, color = MutedGreenText, fontWeight = FontWeight.Bold)
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        LeadTime.values().forEach { lead ->
+                            SmallChip(lead.label, leads.contains(lead)) {
+                                leads = if (leads.contains(lead)) leads - lead else leads + lead
+                            }
+                        }
+                    }
                 }
 
                 OutlinedTextField(
@@ -327,12 +416,25 @@ fun AddHabitDialog(
                     val finalBase = if (pattern == "WEEKLY_DAYS" && mask == 0) "DAILY" else pattern
                     val finalMask = if (finalBase == "WEEKLY_DAYS") mask else 0
                     val finalEveryN = if (finalBase == "EVERY_N") everyN.coerceAtLeast(1) else 1
-                    val minutes = if (reminderEnabled) {
-                        remindHour.coerceIn(0, 23) * 60 + remindMinute.coerceIn(0, 59)
+                    val isInterval = finalBase == HabitSchedule.INTERVAL_HOURS
+                    val finalPattern = if (isInterval) {
+                        HabitSchedule.makeIntervalPattern(
+                            hours = intervalHours.coerceIn(1, HabitSchedule.MAX_INTERVAL_HOURS),
+                            startMinutes = startHour.coerceIn(0, 23) * 60 + startMinute.coerceIn(0, 59)
+                        )
                     } else {
-                        null
+                        val minutes = if (reminderEnabled) {
+                            remindHour.coerceIn(0, 23) * 60 + remindMinute.coerceIn(0, 59)
+                        } else {
+                            null
+                        }
+                        HabitSchedule.makePattern(base = finalBase, minutes = minutes)
                     }
-                    val finalPattern = HabitSchedule.makePattern(base = finalBase, minutes = minutes)
+                    val finalLeads = if ((reminderEnabled || isInterval) && leads.isNotEmpty()) {
+                        leads.sortedBy { it.typeCode }.joinToString(",") { it.typeCode.toString() }
+                    } else {
+                        "0"
+                    }
 
                     onSave(
                         Habit(
@@ -346,6 +448,7 @@ fun AddHabitDialog(
                             pattern = finalPattern,
                             weekdaysMask = finalMask,
                             everyNDays = finalEveryN,
+                            reminderLeads = finalLeads,
                             cueText = cue.trim(),
                             rewardText = reward.trim(),
                             createdAt = createdAt

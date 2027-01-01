@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: never back up or transfer the sync settings (device token). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="sync_settings.xml" />
+        <exclude domain="sharedpref" path="sync_device_token.xml" />
+        <exclude domain="sharedpref" path="clipboard_to_note_prefs.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="sync_settings.xml" />
+        <exclude domain="sharedpref" path="sync_device_token.xml" />
+        <exclude domain="sharedpref" path="clipboard_to_note_prefs.xml" />
+    </device-transfer>
+</data-extraction-rules>

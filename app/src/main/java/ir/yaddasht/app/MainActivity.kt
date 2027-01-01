@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import ir.yaddasht.app.data.AppDatabase
 import ir.yaddasht.app.ui.screen.DrawScreen
 import ir.yaddasht.app.ui.screen.EditorScreen
@@ -54,12 +55,17 @@ import ir.yaddasht.app.ui.theme.MutedGreenText
 import ir.yaddasht.app.ui.theme.PaperWhite
 import ir.yaddasht.app.ui.theme.Saffron
 import ir.yaddasht.app.ui.theme.YaddashtTheme
+import ir.yaddasht.app.util.ClipboardToNote
 import ir.yaddasht.app.util.NoteLock
+import ir.yaddasht.app.util.SyncManager
+import ir.yaddasht.app.util.SyncWorker
 import ir.yaddasht.app.widget.NoteWidget
 import ir.yaddasht.app.widget.TaskWidget
 import ir.yaddasht.app.widget.WidgetColorPickerActivity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.widget.Toast
 
 const val NEW_NOTE_ID = -1L
 
@@ -139,6 +145,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        ClipboardToNote.ensureListener(this)
 
         setContent {
             var themeVersion by remember { mutableIntStateOf(0) }
@@ -152,6 +159,14 @@ class MainActivity : FragmentActivity() {
                 val context = LocalContext.current
                 val dao = remember { AppDatabase.get(context.applicationContext).dao() }
                 val taskDao = remember { AppDatabase.get(context.applicationContext).taskDao() }
+
+                // سینک خودکار هنگام بازشدن اپ: صف دوره‌ای WorkManager هم همین‌جا ثبت می‌شود.
+                LaunchedEffect(Unit) {
+                    withContext(Dispatchers.IO) {
+                        try { SyncWorker.enqueuePeriodic(context) } catch (_: Exception) {}
+                        try { SyncManager.syncNow(context) } catch (_: Exception) {}
+                    }
+                }
 
                 var authRequired by remember { mutableStateOf(false) }
                 var authChecked by remember { mutableStateOf(false) }
@@ -288,6 +303,26 @@ class MainActivity : FragmentActivity() {
     override fun onPause() {
         super.onPause()
         sensorManager?.unregisterListener(shakeListener)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) captureClipboard()
+    }
+
+    // کپی خودکار در یادداشت: فقط وقتی پنجره اپ فوکوس دارد (محدودیت اندروید ۱۰ به بعد).
+    private fun captureClipboard() {
+        if (!ClipboardToNote.isEnabled(this)) return
+        lifecycleScope.launch {
+            val added = try {
+                ClipboardToNote.captureIfNeeded(this@MainActivity)
+            } catch (_: Exception) {
+                false
+            }
+            if (added) {
+                Toast.makeText(this@MainActivity, "متن کپی به یادداشت اضافه شد ✅", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 }
 

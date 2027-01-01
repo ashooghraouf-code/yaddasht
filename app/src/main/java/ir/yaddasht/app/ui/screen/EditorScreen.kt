@@ -25,6 +25,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -92,6 +99,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -225,6 +233,35 @@ fun EditorScreen(
     var paperVersion by remember { mutableIntStateOf(0) }
     var confirmDelete by remember { mutableStateOf(false) }
     var viewerImage by remember { mutableStateOf<Attachment?>(null) }
+    var pendingEditFiles by remember { mutableStateOf<List<File>>(emptyList()) }
+    var editRotation by remember { mutableIntStateOf(0) }
+    var editCropAspect by remember { mutableStateOf<Float?>(null) }
+    var editCropFree by remember { mutableStateOf(false) }
+    var editCropCenterX by remember { mutableStateOf(0.5f) }
+    var editCropCenterY by remember { mutableStateOf(0.5f) }
+    var editFreeWidth by remember { mutableStateOf(0.85f) }
+    var editFreeHeight by remember { mutableStateOf(0.85f) }
+    var editMaxDimension by remember { mutableIntStateOf(0) }
+    var editCustomWidth by remember { mutableStateOf("") }
+    var editCustomHeight by remember { mutableStateOf("") }
+    var preparedEditFile by remember { mutableStateOf<File?>(null) }
+    var editBusy by remember { mutableStateOf(false) }
+
+    fun advanceEditQueue() {
+        pendingEditFiles = pendingEditFiles.drop(1)
+        editRotation = 0
+        editCropAspect = null
+        editCropFree = false
+        editCropCenterX = 0.5f
+        editCropCenterY = 0.5f
+        editFreeWidth = 0.85f
+        editFreeHeight = 0.85f
+        editMaxDimension = 0
+        editCustomWidth = ""
+        editCustomHeight = ""
+        preparedEditFile = null
+    }
+
     var showFocus by remember { mutableStateOf(false) }
     var showAi by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
@@ -420,34 +457,72 @@ fun EditorScreen(
         ActivityResultContracts.TakePicture()
     ) { ok ->
         val file = pendingCameraFile
+        pendingCameraFile = null
         if (ok && file != null && file.length() > 0) {
-            scope.launch(Dispatchers.IO) {
-                dao.insertAttachment(
-                    Attachment(
-                        noteId = realId,
-                        fileName = file.name,
-                        filePath = file.absolutePath,
-                        mimeType = "image/jpeg",
-                        isImage = true
-                    )
-                )
-            }
+            editRotation = 0
+            editCropAspect = null
+            editCropFree = false
+            editCropCenterX = 0.5f
+            editCropCenterY = 0.5f
+            editFreeWidth = 0.85f
+            editFreeHeight = 0.85f
+            editMaxDimension = 0
+            editCustomWidth = ""
+            editCustomHeight = ""
+            preparedEditFile = null
+            pendingEditFiles = pendingEditFiles + file
         } else {
             file?.delete()
         }
-        pendingCameraFile = null
     }
 
     val pickImages = rememberLauncherForActivityResult(
         ActivityResultContracts.GetMultipleContents()
     ) { uris ->
-        importUris(context, scope, dao, realId, uris)
+        queueImagesForEdit(context, scope, uris) { files ->
+            if (files.isNotEmpty()) {
+                editRotation = 0
+                editCropAspect = null
+                editCropFree = false
+                editCropCenterX = 0.5f
+                editCropCenterY = 0.5f
+                editFreeWidth = 0.85f
+                editFreeHeight = 0.85f
+                editMaxDimension = 0
+                editCustomWidth = ""
+                editCustomHeight = ""
+                preparedEditFile = null
+                pendingEditFiles = pendingEditFiles + files
+            }
+        }
     }
 
     val pickDocs = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
-        importUris(context, scope, dao, realId, uris)
+        val imageUris = uris.filter { uri ->
+            context.contentResolver.getType(uri)?.startsWith("image/") == true
+        }
+        val otherUris = uris.filter { it !in imageUris }
+        if (otherUris.isNotEmpty()) importUris(context, scope, dao, realId, otherUris)
+        if (imageUris.isNotEmpty()) {
+            queueImagesForEdit(context, scope, imageUris) { files ->
+                if (files.isNotEmpty()) {
+                    editRotation = 0
+                    editCropAspect = null
+                    editCropFree = false
+                    editCropCenterX = 0.5f
+                    editCropCenterY = 0.5f
+                    editFreeWidth = 0.85f
+                    editFreeHeight = 0.85f
+                    editMaxDimension = 0
+                    editCustomWidth = ""
+                    editCustomHeight = ""
+                    preparedEditFile = null
+                    pendingEditFiles = pendingEditFiles + files
+                }
+            }
+        }
     }
 
     val notifPermission = rememberLauncherForActivityResult(
@@ -1115,6 +1190,7 @@ fun EditorScreen(
                                 inkSoft = paperInkSoft,
                                 accent = paperAccent,
                                 onImageClick = { viewerImage = it },
+                                onDocumentClick = { openAttachment(context, it) },
                                 onShare = { shareAttachment(context, it) },
                                 onDelete = { att ->
                                     scope.launch(Dispatchers.IO) {
@@ -1684,6 +1760,512 @@ fun EditorScreen(
         }
     }
 
+    val editSource = pendingEditFiles.firstOrNull()
+    if (editSource != null) {
+        var previewBase by remember(editSource) { mutableStateOf<Bitmap?>(null) }
+        LaunchedEffect(editSource) {
+            previewBase = withContext(Dispatchers.IO) {
+                ImageEditHelper.loadNormalizedBitmap(editSource, 1400)
+            }
+        }
+        val previewRotated = remember(previewBase, editRotation) {
+            previewBase?.let { ImageEditHelper.rotateForPreview(it, editRotation) }
+        }
+        val sourceDims = remember(editSource) { ImageEditHelper.sourceDimensions(editSource) }
+        val rotatedDims = if (editRotation % 180 != 0) sourceDims.second to sourceDims.first else sourceDims
+
+        val customWidth = editCustomWidth.filter { it.isDigit() }.toIntOrNull() ?: 0
+        val customHeight = editCustomHeight.filter { it.isDigit() }.toIntOrNull() ?: 0
+        val customValid = (customWidth == 0 || customWidth in 16..8000) &&
+            (customHeight == 0 || customHeight in 16..8000)
+        val cropActive = editCropFree || editCropAspect != null
+        val currentSpec = ImageEditSpec(
+            rotationDegrees = editRotation,
+            cropAspect = if (editCropFree) null else editCropAspect,
+            cropCenterX = editCropCenterX,
+            cropCenterY = editCropCenterY,
+            useFreeCrop = editCropFree,
+            freeCropWidthFraction = editFreeWidth,
+            freeCropHeightFraction = editFreeHeight,
+            maxDimension = if (customWidth > 0 || customHeight > 0) 0 else editMaxDimension,
+            targetWidth = customWidth,
+            targetHeight = customHeight
+        )
+        val outputDims = if (rotatedDims.first > 0) {
+            ImageEditHelper.outputDimensions(rotatedDims.first, rotatedDims.second, currentSpec)
+        } else {
+            0 to 0
+        }
+        val preparedFile = preparedEditFile
+        val dlgBg = Color(0xFF10231C)
+        val dlgText = Color(0xFFFAF5E8)
+        val dlgMuted = Color(0xFFB9CFC2)
+        val dlgError = Color(0xFFFF9D94)
+
+        fun discardPrepared() {
+            preparedEditFile?.delete()
+            preparedEditFile = null
+        }
+
+        Dialog(
+            onDismissRequest = {
+                if (!editBusy) {
+                    discardPrepared()
+                    editSource.delete()
+                    advanceEditQueue()
+                }
+            },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = dlgBg,
+                contentColor = dlgText,
+                modifier = Modifier.fillMaxWidth().padding(12.dp)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
+                ) {
+                    Text("✏️ ویرایش عکس", fontFamily = LalezarFont, fontSize = 22.sp, color = dlgText)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "عکس را بچرخانید، جای برش را با کشیدن روی عکس یا لغزنده‌ها تنظیم کنید و اندازهٔ خروجی را ببینید؛ اصل عکس تغییری نمی‌کند و نتیجه فقط پس از آماده‌سازی موفق به یادداشت اضافه می‌شود.",
+                        fontSize = 13.sp,
+                        color = dlgMuted,
+                        lineHeight = 20.sp
+                    )
+                    if (pendingEditFiles.size > 1) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "پس از این عکس، ${pendingEditFiles.size - 1} عکس دیگر در صف ویرایش است.",
+                            fontSize = 12.sp,
+                            color = dlgMuted
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+
+                    if (preparedFile != null) {
+                        Text("خروجی آماده است", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = dlgText)
+                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AsyncImage(
+                                model = preparedFile,
+                                contentDescription = "خروجی آمادهٔ عکس",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        val preparedDims = remember(preparedFile) { ImageEditHelper.fileDimensions(preparedFile) }
+                        val rawSize = if (preparedFile.length() >= 1024 * 1024) {
+                            String.format(Locale.US, "%.1f", preparedFile.length() / 1048576.0) + " مگابایت"
+                        } else {
+                            "${((preparedFile.length() + 512) / 1024).toInt()} کیلوبایت"
+                        }
+                        val sizeFa = rawSize.map { ch -> if (ch.isDigit()) ('۰' + (ch - '0')) else ch }.joinToString("")
+                        Text(
+                            "ابعاد خروجی: ${preparedDims.first.fa()} × ${preparedDims.second.fa()} پیکسل • حجم فایل: $sizeFa",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Saffron
+                        )
+                        if (editBusy) {
+                            Spacer(Modifier.height(10.dp))
+                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = Saffron)
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Button(
+                            onClick = {
+                                editBusy = true
+                                scope.launch(Dispatchers.IO) {
+                                    dao.insertAttachment(
+                                        Attachment(
+                                            noteId = realId,
+                                            fileName = preparedFile.name,
+                                            filePath = preparedFile.absolutePath,
+                                            mimeType = "image/jpeg",
+                                            isImage = true
+                                        )
+                                    )
+                                    editSource.delete()
+                                    withContext(Dispatchers.Main) {
+                                        editBusy = false
+                                        preparedEditFile = null
+                                        Toast.makeText(context, "عکس به یادداشت اضافه شد ✔", Toast.LENGTH_SHORT).show()
+                                        advanceEditQueue()
+                                    }
+                                }
+                            },
+                            enabled = !editBusy,
+                            modifier = Modifier.fillMaxWidth().height(56.dp)
+                        ) { Text("افزودن همین عکس به یادداشت ✔", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { if (!editBusy) discardPrepared() },
+                            enabled = !editBusy,
+                            modifier = Modifier.fillMaxWidth().height(52.dp)
+                        ) { Text("بازگشت به ویرایش", fontSize = 15.sp, color = dlgText) }
+                    } else {
+                        Box(
+                            Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black)
+                                .then(
+                                    if (cropActive && !editBusy) {
+                                        Modifier.pointerInput(previewRotated, editRotation) {
+                                            detectDragGestures { change, dragAmount ->
+                                                change.consume()
+                                                val bmp = previewRotated
+                                                if (bmp != null) {
+                                                    val boxW = size.width.toFloat()
+                                                    val boxH = size.height.toFloat()
+                                                    if (boxW > 0f && boxH > 0f) {
+                                                        val scale = minOf(boxW / bmp.width, boxH / bmp.height)
+                                                        val dispW = bmp.width * scale
+                                                        val dispH = bmp.height * scale
+                                                        if (dispW > 0f && dispH > 0f) {
+                                                            editCropCenterX = (editCropCenterX + dragAmount.x / dispW).coerceIn(0f, 1f)
+                                                            editCropCenterY = (editCropCenterY + dragAmount.y / dispH).coerceIn(0f, 1f)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val bmp = previewRotated
+                            if (bmp != null) {
+                                androidx.compose.foundation.Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "پیش‌نمایش عکس",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                if (cropActive) {
+                                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                                        val scale = minOf(size.width / bmp.width, size.height / bmp.height)
+                                        val dispW = bmp.width * scale
+                                        val dispH = bmp.height * scale
+                                        val offX = (size.width - dispW) / 2f
+                                        val offY = (size.height - dispH) / 2f
+                                        val rect = ImageEditHelper.computeCropRect(bmp.width, bmp.height, currentSpec)
+                                        val left = offX + rect.left * scale
+                                        val top = offY + rect.top * scale
+                                        val rw = rect.width() * scale
+                                        val rh = rect.height() * scale
+                                        val hole = androidx.compose.ui.geometry.Rect(left, top, left + rw, top + rh)
+                                        val path = androidx.compose.ui.graphics.Path().apply {
+                                            addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+                                            addRect(hole)
+                                            fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                                        }
+                                        drawPath(path, color = Color.Black.copy(alpha = 0.55f))
+                                        drawRect(
+                                            color = Saffron,
+                                            topLeft = Offset(left, top),
+                                            size = Size(rw, rh),
+                                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f)
+                                        )
+                                        val cl = 26f
+                                        val csw = 6f
+                                        drawLine(Saffron, Offset(left, top), Offset(left + cl, top), strokeWidth = csw)
+                                        drawLine(Saffron, Offset(left, top), Offset(left, top + cl), strokeWidth = csw)
+                                        drawLine(Saffron, Offset(left + rw, top), Offset(left + rw - cl, top), strokeWidth = csw)
+                                        drawLine(Saffron, Offset(left + rw, top), Offset(left + rw, top + cl), strokeWidth = csw)
+                                        drawLine(Saffron, Offset(left, top + rh), Offset(left + cl, top + rh), strokeWidth = csw)
+                                        drawLine(Saffron, Offset(left, top + rh), Offset(left, top + rh - cl), strokeWidth = csw)
+                                        drawLine(Saffron, Offset(left + rw, top + rh), Offset(left + rw - cl, top + rh), strokeWidth = csw)
+                                        drawLine(Saffron, Offset(left + rw, top + rh), Offset(left + rw, top + rh - cl), strokeWidth = csw)
+                                    }
+                                }
+                            } else {
+                                LinearProgressIndicator(color = Saffron)
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (cropActive) "برای جابه‌جایی قاب برش، روی عکس بکشید." else "پیش‌نمایش همان جهت و اندازه‌ای را نشان می‌دهد که ذخیره می‌شود.",
+                            fontSize = 12.sp,
+                            color = dlgMuted
+                        )
+
+                        Spacer(Modifier.height(14.dp))
+                        Text("جهت عکس", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = dlgText)
+                        Spacer(Modifier.height(6.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { editRotation = (editRotation + 270) % 360 },
+                                enabled = !editBusy,
+                                modifier = Modifier.weight(1f).height(52.dp)
+                            ) { Text("↺ چرخش به چپ ۹۰°", fontSize = 14.sp, color = dlgText, maxLines = 2, textAlign = TextAlign.Center) }
+                            OutlinedButton(
+                                onClick = { editRotation = (editRotation + 90) % 360 },
+                                enabled = !editBusy,
+                                modifier = Modifier.weight(1f).height(52.dp)
+                            ) { Text("↻ چرخش به راست ۹۰°", fontSize = 14.sp, color = dlgText, maxLines = 2, textAlign = TextAlign.Center) }
+                        }
+                        if (editRotation != 0) {
+                            Spacer(Modifier.height(4.dp))
+                            Text("چرخش فعلی: ${editRotation.fa()}°", fontSize = 12.sp, color = dlgMuted)
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        Text("برش", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = dlgText)
+                        Spacer(Modifier.height(6.dp))
+                        val cropOptions: List<Triple<String, Boolean, Float?>> = listOf(
+                            Triple("بدون برش", false, null),
+                            Triple("برش آزاد", true, null),
+                            Triple("۱:۱", false, 1f),
+                            Triple("۴:۳", false, 4f / 3f),
+                            Triple("۳:۴", false, 3f / 4f),
+                            Triple("۱۶:۹", false, 16f / 9f),
+                            Triple("۹:۱۶", false, 9f / 16f)
+                        )
+                        cropOptions.chunked(3).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowItems.forEach { (label, isFree, aspect) ->
+                                    val selected = if (isFree) editCropFree else (!editCropFree && editCropAspect == aspect)
+                                    Surface(
+                                        onClick = {
+                                            if (!editBusy) {
+                                                editCropFree = isFree
+                                                editCropAspect = aspect
+                                                if (isFree) {
+                                                    editFreeWidth = 0.85f
+                                                    editFreeHeight = 0.85f
+                                                }
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (selected) Saffron else DeepGreenSoft,
+                                        border = BorderStroke(1.dp, if (selected) Saffron else LineGreen),
+                                        modifier = Modifier.weight(1f).height(46.dp)
+                                    ) {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Text(
+                                                (if (selected) "✓ " else "") + label,
+                                                fontSize = 14.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (selected) Ink else PaperWhite,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+
+                        if (cropActive) {
+                            Text("جای قاب برش", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = dlgText)
+                            Spacer(Modifier.height(4.dp))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("افقی", fontSize = 13.sp, color = dlgMuted, modifier = Modifier.width(44.dp))
+                                Slider(
+                                    value = editCropCenterX,
+                                    onValueChange = { editCropCenterX = it },
+                                    enabled = !editBusy,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text("${(editCropCenterX * 100).toInt().fa()}٪", fontSize = 13.sp, color = dlgText, modifier = Modifier.width(48.dp), textAlign = TextAlign.End)
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("عمودی", fontSize = 13.sp, color = dlgMuted, modifier = Modifier.width(44.dp))
+                                Slider(
+                                    value = editCropCenterY,
+                                    onValueChange = { editCropCenterY = it },
+                                    enabled = !editBusy,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text("${(editCropCenterY * 100).toInt().fa()}٪", fontSize = 13.sp, color = dlgText, modifier = Modifier.width(48.dp), textAlign = TextAlign.End)
+                            }
+                            if (editCropFree) {
+                                Spacer(Modifier.height(4.dp))
+                                Text("اندازهٔ قاب برش آزاد", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = dlgText)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("عرض", fontSize = 13.sp, color = dlgMuted, modifier = Modifier.width(44.dp))
+                                    Slider(
+                                        value = editFreeWidth,
+                                        onValueChange = { editFreeWidth = it },
+                                        valueRange = 0.2f..1f,
+                                        enabled = !editBusy,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text("${(editFreeWidth * 100).toInt().fa()}٪", fontSize = 13.sp, color = dlgText, modifier = Modifier.width(48.dp), textAlign = TextAlign.End)
+                                }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("ارتفاع", fontSize = 13.sp, color = dlgMuted, modifier = Modifier.width(44.dp))
+                                    Slider(
+                                        value = editFreeHeight,
+                                        onValueChange = { editFreeHeight = it },
+                                        valueRange = 0.2f..1f,
+                                        enabled = !editBusy,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text("${(editFreeHeight * 100).toInt().fa()}٪", fontSize = 13.sp, color = dlgText, modifier = Modifier.width(48.dp), textAlign = TextAlign.End)
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        Text("تغییر اندازهٔ خروجی", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = dlgText)
+                        Spacer(Modifier.height(6.dp))
+                        val sizeOptions = listOf(
+                            "اصلی" to 0,
+                            "۲۰۰۰" to 2000,
+                            "۱۲۰۰" to 1200,
+                            "۸۰۰" to 800,
+                            "۴۰۰" to 400
+                        )
+                        sizeOptions.chunked(3).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowItems.forEach { (label, dim) ->
+                                    val selected = customWidth == 0 && customHeight == 0 && editMaxDimension == dim
+                                    Surface(
+                                        onClick = {
+                                            if (!editBusy) {
+                                                editMaxDimension = dim
+                                                editCustomWidth = ""
+                                                editCustomHeight = ""
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (selected) Saffron else DeepGreenSoft,
+                                        border = BorderStroke(1.dp, if (selected) Saffron else LineGreen),
+                                        modifier = Modifier.weight(1f).height(46.dp)
+                                    ) {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Text(
+                                                (if (selected) "✓ " else "") + label,
+                                                fontSize = 14.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (selected) Ink else PaperWhite,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = editCustomWidth,
+                                onValueChange = { v ->
+                                    editCustomWidth = v.filter { it.isDigit() }.take(5)
+                                    if (editCustomWidth.isNotEmpty() || editCustomHeight.isNotEmpty()) editMaxDimension = 0
+                                },
+                                label = { Text("عرض دلخواه (پیکسل)") },
+                                singleLine = true,
+                                enabled = !editBusy,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                textStyle = TextStyle(color = dlgText, fontSize = 14.sp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = editCustomHeight,
+                                onValueChange = { v ->
+                                    editCustomHeight = v.filter { it.isDigit() }.take(5)
+                                    if (editCustomWidth.isNotEmpty() || editCustomHeight.isNotEmpty()) editMaxDimension = 0
+                                },
+                                label = { Text("ارتفاع دلخواه (پیکسل)") },
+                                singleLine = true,
+                                enabled = !editBusy,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                textStyle = TextStyle(color = dlgText, fontSize = 14.sp),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (!customValid) {
+                            Spacer(Modifier.height(4.dp))
+                            Text("عرض و ارتفاع دلخواه باید بین ۱۶ تا ۸۰۰۰ پیکسل باشند.", fontSize = 12.sp, color = dlgError)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "ابعاد تقریبی خروجی: ${outputDims.first.fa()} × ${outputDims.second.fa()} پیکسل",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Saffron
+                        )
+
+                        if (editBusy) {
+                            Spacer(Modifier.height(10.dp))
+                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = Saffron)
+                            Spacer(Modifier.height(4.dp))
+                            Text("در حال آماده‌سازی عکس…", fontSize = 12.sp, color = dlgMuted)
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    discardPrepared()
+                                    editSource.delete()
+                                    advanceEditQueue()
+                                },
+                                enabled = !editBusy,
+                                modifier = Modifier.weight(1f).height(52.dp)
+                            ) { Text("انصراف", fontSize = 15.sp, color = dlgText) }
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch(Dispatchers.IO) {
+                                        val mime = guessMimeType(editSource.name)
+                                        dao.insertAttachment(
+                                            Attachment(
+                                                noteId = realId,
+                                                fileName = editSource.name,
+                                                filePath = editSource.absolutePath,
+                                                mimeType = if (mime.startsWith("image/")) mime else "image/jpeg",
+                                                isImage = true
+                                            )
+                                        )
+                                        withContext(Dispatchers.Main) {
+                                            Toast.makeText(context, "ضمیمه اضافه شد ✔", Toast.LENGTH_SHORT).show()
+                                            advanceEditQueue()
+                                        }
+                                    }
+                                },
+                                enabled = !editBusy,
+                                modifier = Modifier.weight(1.3f).height(52.dp)
+                            ) { Text("افزودن بدون ویرایش", fontSize = 14.sp, color = dlgText, maxLines = 2, textAlign = TextAlign.Center) }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                editBusy = true
+                                val spec = currentSpec
+                                scope.launch(Dispatchers.IO) {
+                                    val outFile = ImageEditHelper.applyEdit(
+                                        editSource,
+                                        spec,
+                                        AttachmentStore.attachmentsDir(context)
+                                    )
+                                    withContext(Dispatchers.Main) {
+                                        editBusy = false
+                                        if (outFile != null) {
+                                            preparedEditFile = outFile
+                                        } else {
+                                            Toast.makeText(context, "ویرایش عکس ناموفق بود؛ چیزی اضافه نشد", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !editBusy && customValid && previewRotated != null,
+                            modifier = Modifier.fillMaxWidth().height(56.dp)
+                        ) { Text("آماده‌سازی و نمایش خروجی ✔", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+        }
+    }
+
     if (showFocus && note != null && !isLocked) {
         FocusModeOverlay(
             body = note!!.body,
@@ -2039,6 +2621,7 @@ private fun AttachmentsSection(
     inkSoft: Color,
     accent: Color,
     onImageClick: (Attachment) -> Unit,
+    onDocumentClick: (Attachment) -> Unit,
     onShare: (Attachment) -> Unit,
     onDelete: (Attachment) -> Unit
 ) {
@@ -2124,6 +2707,7 @@ private fun AttachmentsSection(
                 .padding(vertical = 3.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(ink.copy(alpha = .05f))
+                .clickable { onDocumentClick(att) }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -2355,6 +2939,20 @@ private fun FocusModeOverlay(
                 )
             }
         }
+    }
+}
+
+private fun queueImagesForEdit(
+    context: Context,
+    scope: CoroutineScope,
+    uris: List<Uri>,
+    onReady: (List<File>) -> Unit
+) {
+    if (uris.isEmpty()) return
+
+    scope.launch(Dispatchers.IO) {
+        val files = uris.mapNotNull { uri -> AttachmentStore.copyToPrivate(context, uri) }
+        withContext(Dispatchers.Main) { onReady(files) }
     }
 }
 

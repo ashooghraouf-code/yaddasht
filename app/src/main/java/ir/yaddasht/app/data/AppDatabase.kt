@@ -88,11 +88,33 @@ private val MIGRATION_4_6 = object : Migration(4, 6) {
     }
 }
 
+private val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // remote_id یکتا برای سینک؛ سطرهای قدیمی null می‌مانند (ایندکس یکتا روی NULL چندگانه مجاز است).
+        db.execSQL("ALTER TABLE `notes` ADD COLUMN `remoteId` TEXT")
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_notes_remoteId` " +
+                "ON `notes` (`remoteId`)"
+        )
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `remoteId` TEXT")
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_tasks_remoteId` " +
+                "ON `tasks` (`remoteId`)"
+        )
+    }
+}
+
 private val MIGRATION_5_6 = object : Migration(5, 6) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("DROP TABLE IF EXISTS `habit_logs`")
         db.execSQL("DROP TABLE IF EXISTS `habits`")
         createHabitTables(db)
+    }
+}
+
+private val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `reminderLeads` TEXT NOT NULL DEFAULT '0'")
     }
 }
 
@@ -105,7 +127,7 @@ private val MIGRATION_5_6 = object : Migration(5, 6) {
         Habit::class,
         HabitLog::class
     ],
-    version = 6,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -129,7 +151,9 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_2_4,
                         MIGRATION_3_4,
                         MIGRATION_4_6,
-                        MIGRATION_5_6
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
                     )
                     // عمداً fallbackToDestructiveMigration() اضافه نشده است.
                     // اگر مهاجرتی کم باشد، Room کرش می‌کند ولی داده پاک نمی‌شود.

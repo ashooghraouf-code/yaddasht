@@ -23,6 +23,19 @@ interface TaskDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(task: Task): Long
 
+    @Query("SELECT * FROM tasks WHERE remoteId = :remoteId LIMIT 1")
+    suspend fun taskByRemoteId(remoteId: String): Task?
+
+    @Query("SELECT * FROM tasks WHERE remoteId IS NULL ORDER BY dueDate ASC")
+    suspend fun tasksWithoutRemoteId(): List<Task>
+
+    @Query("UPDATE tasks SET remoteId = :remoteId WHERE id = :id")
+    suspend fun setRemoteId(id: Long, remoteId: String)
+
+    // ABORT: اگرremote_id از قبل بود خطا می‌دهد و تکراری درج نمی‌شود.
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertRemote(task: Task): Long
+
     @Update
     suspend fun update(task: Task)
 

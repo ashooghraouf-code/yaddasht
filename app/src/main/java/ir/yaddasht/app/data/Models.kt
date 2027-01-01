@@ -5,7 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "notes")
+@Entity(tableName = "notes", indices = [Index(value = ["remoteId"], unique = true)])
 data class Note(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String = "",
@@ -14,7 +14,9 @@ data class Note(
     val pinned: Boolean = false,
     val reminderAt: Long = 0,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    //remote_id یکتای سرور سینک؛ برای یادداشت‌های فقط-محلی null است.
+    val remoteId: String? = null
 )
 
 @Entity(tableName = "attachments",

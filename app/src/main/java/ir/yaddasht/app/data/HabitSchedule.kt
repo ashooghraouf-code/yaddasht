@@ -10,21 +10,25 @@ import kotlin.math.max
  * الگوهای پشتیبانی‌شده (ذخیره‌شده در فیلد `Habit.pattern`):
  *  - "DAILY@21:00"          → هر روز ساعت ۲۱:۰۰
  *  - "WEEKLY_DAYS@08:30"    → روزهای منتخب هفته (با weekdaysMask) ساعت ۰۸:۳۰
- *  - "EVERY_N@10:00"        → هر N روز (everyNDays) ساعت ۱۰:۰۰
- *  - "INTERVAL_HOURS@3"     → هر ۳ ساعت یک‌بار (یادآور دوره‌ای قرص/آب/...)    ← جدی‌د
+ *  - "EVERY_N@10:00"        → هر N روز (everyNDays) ساعت ۱۰:۰۰ (N=2 یعنی یک روز در میان)
+ *  - "EVEN_DAYS@10:00"      → روزهای زوج ماه شمسی ساعت ۱۰:۰۰
+ *  - "ODD_DAYS@10:00"       → روزهای فرد ماه شمسی ساعت ۱۰:۰۰
+ *  - "INTERVAL_HOURS@8"     → هر ۸ ساعت یک‌بار از لحظهٔ ساخت
+ *  - "INTERVAL_HOURS@8@09:00" → هر ۸ ساعت یک‌بار با ساعت شروع ۰۹:۰۰
  *
  * نکتهٔ کلیدی دربارهٔ «INTERVAL_HOURS»:
- *   این الگو به زمانِ روز وابسته نیست؛ از لحظهٔ ساخت عادت (createdAt) شروع شده و
- *   هر `N` ساعت یک‌بار یادآور می‌اندازد. پس از هر اجرای یادآور، HabitReminderReceiver
- *   دوباره `schedule(context, habit, now)` را صدا می‌زند و nextTriggerMillis با همان
- *   `now` مقدار «now + N ساعت» را برمی‌گرداند؛ یعنی حلقهٔ تکرار خودکار است و نیازی
- *   به زمان‌بندی دستی روزانه ندارد.
+ *   این الگو به زمانِ روز وابسته نیست؛ اگر ساعت شروع ذکر شده باشد، از همان ساعتِ
+ *   امروز لنگر می‌گیرد و هر N ساعت جلو می‌رود (۹، ۱۷، ۱ بامداد). پس از هر زنگ اصلی،
+ *   HabitReminderReceiver دوباره schedule را صدا می‌زند و nextTriggerMillis با
+ *   `now` مقدار نخستین نقطهٔ آینده را برمی‌گرداند؛ یعنی حلقهٔ تکرار خودکار است.
  */
 object HabitSchedule {
 
     const val DAILY = "DAILY"
     const val WEEKLY_DAYS = "WEEKLY_DAYS"
     const val EVERY_N = "EVERY_N"
+    const val EVEN_DAYS = "EVEN_DAYS"
+    const val ODD_DAYS = "ODD_DAYS"
 
     /** هر چند ساعت یک‌بار (یادآور دوره‌ای داخل روز). */
     const val INTERVAL_HOURS = "INTERVAL_HOURS"
@@ -56,10 +60,25 @@ object HabitSchedule {
     fun intervalHours(pattern: String): Int {
         val idx = pattern.indexOf('@')
         if (idx < 0) return 0
-        val raw = pattern.substring(idx + 1).trim()
-        // هر دو فرمت "3" و "3:00" پشتیبانی می‌شوند؛ فقط بخش ساعت لحاظ می‌شود.
+        // پشتیبانی از "INTERVAL_HOURS@8"، "INTERVAL_HOURS@8:00" و "INTERVAL_HOURS@8@09:00"
+        val raw = pattern.substring(idx + 1).trim().substringBefore('@').trim()
         val h = raw.substringBefore(':').trim().toIntOrNull() ?: return 0
         return h.coerceIn(1, MAX_INTERVAL_HOURS)
+    }
+
+    /** ساعت شروع الگوی دوره‌ای (دقیقهٔ روز، ۰..۱۴۳۹) یا null اگر تعیین نشده باشد. */
+    fun intervalAnchorMinutes(pattern: String): Int? {
+        val first = pattern.indexOf('@')
+        if (first < 0) return null
+        val rest = pattern.substring(first + 1)
+        val second = rest.indexOf('@')
+        if (second < 0) return null
+        val parts = rest.substring(second + 1).trim().split(':')
+        if (parts.size != 2) return null
+        val h = parts[0].trim().toIntOrNull() ?: return null
+        val m = parts[1].trim().toIntOrNull() ?: return null
+        if (h in 0..23 && m in 0..59) return h * 60 + m
+        return null
     }
 
     /** ساخت الگوی روزانه: "BASE@HH:MM". */
@@ -71,12 +90,24 @@ object HabitSchedule {
         return "$b@${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}"
     }
 
-    /** ساخت الگوی دوره‌ای: "INTERVAL_HOURS@N". */
-    fun makeIntervalPattern(hours: Int): String =
-        "$INTERVAL_HOURS@${hours.coerceIn(1, MAX_INTERVAL_HOURS)}"
+    /** ساخت الگوی دوره‌ای: "INTERVAL_HOURS@N" یا با ساعت شروع "INTERVAL_HOURS@N@HH:MM". */
+    fun makeIntervalPattern(hours: Int, startMinutes: Int? = null): String {
+        val base = "$INTERVAL_HOURS@${hours.coerceIn(1, MAX_INTERVAL_HOURS)}"
+        if (startMinutes == null) return base
+        val h = (startMinutes / 60).coerceIn(0, 23)
+        val m = (startMinutes % 60).coerceIn(0, 59)
+        return "$base@${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}"
+    }
 
     /** آیا این الگو از نوع دوره‌ای (هر چند ساعت) است؟ */
     fun isInterval(pattern: String): Boolean = basePattern(pattern) == INTERVAL_HOURS
+
+    /** کدهای نوع هشدار (LeadTime.typeCode) انتخاب‌شده برای این عادت؛ پیش‌فرض سر وقت (۰). */
+    fun leadCodes(habit: Habit): List<Int> =
+        habit.reminderLeads.split(',')
+            .mapNotNull { it.trim().toIntOrNull() }
+            .distinct()
+            .ifEmpty { listOf(0) }
 
     fun dateKey(millis: Long): String {
         val (y, m, d) = FaDate.jalali(millis)
@@ -87,7 +118,7 @@ object HabitSchedule {
 
     fun weekdayIndex(millis: Long): Int {
         val cal = Calendar.getInstance().apply { timeInMillis = millis }
-        return get(Calendar.DAY_OF_WEEK) % 7
+        return cal.get(Calendar.DAY_OF_WEEK) % 7
     }
 
     /**
@@ -105,6 +136,8 @@ object HabitSchedule {
                 val days = daysBetween(origin, millis)
                 days >= 0 && days % n == 0L
             }
+            EVEN_DAYS -> FaDate.jalali(millis).third % 2 == 0
+            ODD_DAYS -> FaDate.jalali(millis).third % 2 == 1
             INTERVAL_HOURS -> true
             else -> true // DAILY و سایر
         }
@@ -123,11 +156,28 @@ object HabitSchedule {
             val hours = intervalHours(habit.pattern)
             if (hours <= 0) return null
             val intervalMs = hours * HOUR_MS
-            val origin = if (habit.createdAt > 0) habit.createdAt else from
-            var next = origin + intervalMs
-            // اگر چند بازه جا مانده باشد، تا نخستین لحظهٔ آینده جلو برو
-            // (یادآورهای از‌دست‌رفته را پشت سر هم نمی‌اندازد).
-            while (next <= from) next += intervalMs
+            val anchorMin = intervalAnchorMinutes(habit.pattern)
+            val origin = if (anchorMin != null) {
+                // لنگر روی ساعت مشخص امروز؛ مثلا شروع ۰۹:۰۰ هر ۸ ساعت → ۹، ۱۷، ۱ بامداد
+                Calendar.getInstance().apply {
+                    timeInMillis = from
+                    set(Calendar.HOUR_OF_DAY, anchorMin / 60)
+                    set(Calendar.MINUTE, anchorMin % 60)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+            } else if (habit.createdAt > 0) {
+                habit.createdAt
+            } else {
+                from
+            }
+            var next = origin
+            if (next <= from) {
+                // اگر چند بازه جا مانده باشد، تا نخستین لحظهٔ آینده جلو برو
+                // (یادآورهای از‌دست‌رفته را پشت سر هم نمی‌اندازد).
+                val steps = (from - origin) / intervalMs + 1
+                next = origin + steps * intervalMs
+            }
             return next
         }
 

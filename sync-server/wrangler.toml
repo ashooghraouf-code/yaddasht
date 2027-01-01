@@ -1,0 +1,12 @@
+# Yaddasht sync Worker — see README.md in this folder for deployment steps.
+name = "yaddasht-sync"
+main = "src/index.js"
+compatibility_date = "2025-03-01"
+workers_dev = true
+
+# After you create the KV namespace (README step 3), replace the id below
+# with the real namespace id printed by Wrangler. Never commit a token here;
+# DEVICE_TOKEN belongs in Worker secrets only (wrangler secret put).
+[[kv_namespaces]]
+binding = "SYNC_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
