@@ -113,9 +113,7 @@ export async function createPending(env, type, data) {
 export async function createItem(env, type, data, requestedRemoteId) {
   const kv = requireKv(env);
   let remoteId = typeof requestedRemoteId === "string" ? requestedRemoteId.trim() : "";
-  if (remoteId.length > 0 && (remoteId.length > 128 || /[\s:/]/.test(remoteId))) {
-    throw new HttpError(400, "invalid_field", "remoteId is not valid");
-  }
+  if (remoteId.length > 0) remoteId = validateRemoteId(remoteId);
   let existing = null;
   if (remoteId) {
     const text = await kv.get(ITEM_PREFIX + remoteId);
@@ -136,6 +134,73 @@ export async function createItem(env, type, data, requestedRemoteId) {
   };
   await kv.put(ITEM_PREFIX + remoteId, JSON.stringify(item));
   return item;
+}
+
+function validateRemoteId(raw) {
+  const id = typeof raw === "string" ? raw.trim() : "";
+  if (id.length === 0 || id.length > 128 || /[\s:/]/.test(id)) {
+    throw new HttpError(400, "invalid_field", "remoteId is not valid");
+  }
+  return id;
+}
+
+function storedItem(parsed, fallbackId) {
+  return {
+    remote_id: parsed.remote_id || fallbackId,
+    type: parsed.type,
+    status: parsed.status || "stored",
+    created_at: parsed.created_at,
+    updated_at: parsed.updated_at,
+    data: parsed.data,
+  };
+}
+
+// Read one permanent item stored by the Android app under key item:<remoteId>.
+export async function getItem(env, remoteId) {
+  const kv = requireKv(env);
+  const id = validateRemoteId(remoteId);
+  const text = await kv.get(ITEM_PREFIX + id);
+  if (!text) return null;
+  try {
+    return storedItem(JSON.parse(text), id);
+  } catch (e) {
+    return null;
+  }
+}
+
+// List permanent items (item:<remoteId> keys only; never the pending queue).
+export async function listItems(env, limitRaw) {
+  const kv = requireKv(env);
+  let limit = Number(limitRaw);
+  if (!Number.isFinite(limit) || limit <= 0) limit = 50;
+  limit = Math.min(200, Math.trunc(limit));
+  const items = [];
+  let cursor = undefined;
+  while (items.length < limit) {
+    const page = await kv.list({ prefix: ITEM_PREFIX, limit: 100, cursor: cursor });
+    const keys = page.keys || [];
+    for (const k of keys) {
+      if (items.length >= limit) break;
+      const text = await kv.get(k.name);
+      if (!text) continue;
+      try {
+        items.push(storedItem(JSON.parse(text), k.name.slice(ITEM_PREFIX.length)));
+      } catch (e) {
+        // Skip a single corrupt entry rather than failing the whole fetch.
+        continue;
+      }
+    }
+    if (page.list_complete || !page.cursor) break;
+    cursor = page.cursor;
+  }
+  items.sort(function (a, b) {
+    const at = a.created_at || "";
+    const bt = b.created_at || "";
+    if (at < bt) return -1;
+    if (at > bt) return 1;
+    return String(a.remote_id).localeCompare(String(b.remote_id));
+  });
+  return items;
 }
 
 export async function listPending(env, limitRaw) {
