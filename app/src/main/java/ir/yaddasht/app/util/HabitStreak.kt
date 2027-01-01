@@ -2,6 +2,7 @@ package ir.yaddasht.app.util
 
 import ir.yaddasht.app.data.Habit
 import ir.yaddasht.app.data.HabitLog
+import ir.yaddasht.app.data.HabitSchedule
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -21,21 +22,8 @@ object HabitStreak {
         return day
     }
 
-    fun isScheduled(habit: Habit, millis: Long): Boolean = when (habit.pattern) {
-        "WEEKLY_DAYS" -> {
-            if (habit.weekdaysMask == 0) true
-            else (habit.weekdaysMask shr weekdayIndex(millis)) and 1 == 1
-        }
-
-        "EVERY_N" -> {
-            val n = habit.everyNDays.coerceAtLeast(1)
-            val baseMillis = if (habit.createdAt > 0L) habit.createdAt else millis
-            val diff = ChronoUnit.DAYS.between(localDate(baseMillis), localDate(millis))
-            diff >= 0L && diff % n == 0L
-        }
-
-        else -> true
-    }
+    fun isScheduled(habit: Habit, millis: Long): Boolean =
+        HabitSchedule.isScheduledOn(habit, millis)
 
     fun isDone(habit: Habit, log: HabitLog?): Boolean {
         if (log == null) return false
