@@ -481,6 +481,9 @@ internal fun ExtraToolContent(id: String) {
         "steps" -> StepsTool()
         "deadpixel" -> DeadPixelTool()
         "sensortest" -> SensorTestTool()
+        "prayertimes" -> PrayerTimesTool()
+        "occasions" -> OccasionsTool()
+        "khums" -> KhumsTool()
         else -> ResultBox("ابزار", "این ابزار هنوز آماده نیست", Tb.muted)
     }
 }
