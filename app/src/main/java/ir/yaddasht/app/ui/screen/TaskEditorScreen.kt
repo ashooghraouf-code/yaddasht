@@ -269,13 +269,12 @@ fun TaskEditorScreen(taskDao: TaskDao, taskId: Long, onBack: () -> Unit, onOpenD
 
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false },
         title = { Text("حذف وظیفه؟", fontFamily = LalezarFont, fontSize = 20.sp) },
-        text = { Text("«${title.ifBlank { "بدون عنوان" }}» همراه ضمیمه‌ها حذف می‌شود.") },
+        text = { Text("«${title.ifBlank { "بدون عنوان" }}» به سطل زباله می‌رود و تا ۳۰ روز قابل بازیابی است.") },
         confirmButton = {
             TextButton(onClick = {
                 confirmDelete = false
                 scope.launch(Dispatchers.IO) {
-                    taskDao.taskAttachmentsByTask(taskId).forEach { File(it.filePath).delete() }
-                    ReminderScheduler.cancel(context, taskId, isTask = true); taskDao.deleteById(taskId)
+                    ReminderScheduler.cancel(context, taskId, isTask = true); taskDao.trashById(taskId, System.currentTimeMillis())
                 }
                 onBack()
             }) { Text("حذف", color = Brick, fontWeight = FontWeight.Bold) }

@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface NoteDao {
-    @Query("SELECT * FROM notes ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM notes WHERE deletedAt IS NULL ORDER BY updatedAt DESC")
     fun observeNotes(): Flow<List<Note>>
 
     @Query("SELECT * FROM notes ORDER BY updatedAt DESC")
@@ -14,7 +14,7 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE id = :id")
     fun observeNote(id: Long): Flow<Note?>
 
-    @Query("SELECT * FROM notes ORDER BY updatedAt DESC LIMIT 3")
+    @Query("SELECT * FROM notes WHERE deletedAt IS NULL ORDER BY updatedAt DESC LIMIT 3")
     suspend fun getRecentNotes(): List<Note>
 
     @Query("SELECT COUNT(*) FROM attachments WHERE noteId = :noteId")
@@ -35,7 +35,7 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE remoteId = :remoteId LIMIT 1")
     suspend fun noteByRemoteId(remoteId: String): Note?
 
-    @Query("SELECT * FROM notes WHERE remoteId IS NULL ORDER BY createdAt ASC")
+    @Query("SELECT * FROM notes WHERE deletedAt IS NULL AND remoteId IS NULL ORDER BY createdAt ASC")
     suspend fun notesWithoutRemoteId(): List<Note>
 
     @Query("UPDATE notes SET remoteId = :remoteId WHERE id = :id")
@@ -53,6 +53,18 @@ interface NoteDao {
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("SELECT * FROM notes WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
+    fun observeTrashedNotes(): Flow<List<Note>>
+
+    @Query("SELECT * FROM notes WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
+    suspend fun trashedNotesSync(): List<Note>
+
+    @Query("UPDATE notes SET deletedAt = :at WHERE id = :id")
+    suspend fun trashById(id: Long, at: Long)
+
+    @Query("UPDATE notes SET deletedAt = NULL WHERE id = :id")
+    suspend fun restoreById(id: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAttachment(attachment: Attachment): Long

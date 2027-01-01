@@ -30,6 +30,7 @@ data class ImageEditSpec(
     val cropAspect: Float? = null,
     val cropCenterX: Float = 0.5f,
     val cropCenterY: Float = 0.5f,
+    val cropScale: Float = 1f,
     val useFreeCrop: Boolean = false,
     val freeCropWidthFraction: Float = 1f,
     val freeCropHeightFraction: Float = 1f,
@@ -44,6 +45,15 @@ data class ImageEditSpec(
 object ImageEditHelper {
 
     private const val DECODE_MAX_DIM = 3000
+
+    /** رقم‌های فارسی و عربی را به لاتین تبدیل می‌کند تا پارس عددی روی هر کیبوردی کار کند. */
+    fun normalizeDigits(input: String): String = input.map { ch ->
+        when (ch) {
+            in '\u06F0'..'\u06F9' -> '0' + (ch - '\u06F0')
+            in '\u0660'..'\u0669' -> '0' + (ch - '\u0660')
+            else -> ch
+        }
+    }.joinToString("")
 
     /** چرخش ثبت‌شده در EXIF فایل (۰، ۹۰، ۱۸۰ یا ۲۷۰)؛ برای پیش‌نمایش و اصلاح جهت. */
     fun orientationDegrees(source: File): Int {
@@ -135,6 +145,11 @@ object ImageEditHelper {
                 ch = (srcW / aspect).roundToInt()
             }
         }
+        if (!spec.useFreeCrop) {
+            val s = spec.cropScale.coerceIn(0.05f, 1f)
+            cw = (cw * s).roundToInt().coerceIn(1, srcW)
+            ch = (ch * s).roundToInt().coerceIn(1, srcH)
+        }
         val width = cw.coerceIn(1, srcW)
         val height = ch.coerceIn(1, srcH)
         val cx = spec.cropCenterX.coerceIn(0f, 1f)
@@ -188,7 +203,8 @@ object ImageEditHelper {
         var out: FileOutputStream? = null
         var result: File? = null
         try {
-            var bmp: Bitmap = decodeSampled(source, DECODE_MAX_DIM) ?: return null
+            val decodeCap = max(DECODE_MAX_DIM, max(spec.targetWidth, max(spec.targetHeight, spec.maxDimension))).coerceAtMost(4096)
+            var bmp: Bitmap = decodeSampled(source, decodeCap) ?: return null
             bitmap = bmp
 
             val exifFixed = rotate(bmp, orientationDegrees(source))

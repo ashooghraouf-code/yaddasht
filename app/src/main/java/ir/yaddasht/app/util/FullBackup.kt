@@ -15,7 +15,7 @@ object FullBackup {
 
     suspend fun exportAll(context: Context, dao: NoteDao, taskDao: TaskDao): File {
         val notes = dao.allNotesSync()
-        val tasks = try { taskDao.getAllTasks().first() } catch (e: Exception) { emptyList() }
+        val tasks = try { taskDao.allTasksSync() } catch (e: Exception) { emptyList() }
 
         val json = JSONObject().apply {
             put("app", "yaddasht-full-backup"); put("version", 2); put("time", System.currentTimeMillis())
@@ -24,7 +24,7 @@ object FullBackup {
                     put(JSONObject().apply {
                         put("title", n.title); put("body", n.body); put("color", n.color)
                         put("pinned", n.pinned); put("reminderAt", n.reminderAt)
-                        put("createdAt", n.createdAt); put("updatedAt", n.updatedAt); n.remoteId?.let { put("remoteId", it) }
+                        put("createdAt", n.createdAt); put("updatedAt", n.updatedAt); n.remoteId?.let { put("remoteId", it) }; n.deletedAt?.let { put("deletedAt", it) }
                     })
                 }
             })
@@ -35,7 +35,7 @@ object FullBackup {
                         put("priority", try { t.priority.name } catch (e: Exception) { "NORMAL" })
                         put("isCompleted", t.isCompleted)
                         put("reminderTime", try { t.reminderTime } catch (e: Exception) { 0L })
-                        put("hasReminder", try { t.hasReminder } catch (e: Exception) { false }); t.remoteId?.let { put("remoteId", it) }
+                        put("hasReminder", try { t.hasReminder } catch (e: Exception) { false }); t.remoteId?.let { put("remoteId", it) }; t.deletedAt?.let { put("deletedAt", it) }
                     })
                 }
             })
@@ -65,7 +65,8 @@ object FullBackup {
                             reminderAt = o.optLong("reminderAt", 0L),
                             createdAt = o.optLong("createdAt", System.currentTimeMillis()),
                             updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
-                            remoteId = rid
+                            remoteId = rid,
+                            deletedAt = o.optLong("deletedAt", 0L).takeIf { it > 0 }
                         )
                         if (rid != null) {
                             // اگر از قبل هست، محتوایش با نسخه بکاپ به‌روز می‌شود و کپی ساخته نمی‌شود.
@@ -96,7 +97,8 @@ object FullBackup {
                             isCompleted = o.optBoolean("isCompleted", false),
                             reminderTime = o.optLong("reminderTime", 0L),
                             hasReminder = o.optBoolean("hasReminder", false),
-                            remoteId = rid
+                            remoteId = rid,
+                            deletedAt = o.optLong("deletedAt", 0L).takeIf { it > 0 }
                         )
                         if (rid != null) {
                             val existing = taskDao.taskByRemoteId(rid)

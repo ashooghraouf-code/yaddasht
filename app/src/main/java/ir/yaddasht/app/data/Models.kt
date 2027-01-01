@@ -16,7 +16,8 @@ data class Note(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     //remote_id یکتای سرور سینک؛ برای یادداشت‌های فقط-محلی null است.
-    val remoteId: String? = null
+    val remoteId: String? = null,
+    val deletedAt: Long? = null
 )
 
 @Entity(tableName = "attachments",

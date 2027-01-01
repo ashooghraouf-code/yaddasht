@@ -118,6 +118,14 @@ private val MIGRATION_7_8 = object : Migration(7, 8) {
     }
 }
 
+private val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // سطل زباله: حذف نرم؛ سطرهای موجود null می‌مانند یعنی داخل سطل نیستند.
+        db.execSQL("ALTER TABLE `notes` ADD COLUMN `deletedAt` INTEGER")
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `deletedAt` INTEGER")
+    }
+}
+
 @Database(
     entities = [
         Note::class,
@@ -127,7 +135,7 @@ private val MIGRATION_7_8 = object : Migration(7, 8) {
         Habit::class,
         HabitLog::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -153,7 +161,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_4_6,
                         MIGRATION_5_6,
                         MIGRATION_6_7,
-                        MIGRATION_7_8
+                        MIGRATION_7_8,
+                        MIGRATION_8_9
                     )
                     // عمداً fallbackToDestructiveMigration() اضافه نشده است.
                     // اگر مهاجرتی کم باشد، Room کرش می‌کند ولی داده پاک نمی‌شود.

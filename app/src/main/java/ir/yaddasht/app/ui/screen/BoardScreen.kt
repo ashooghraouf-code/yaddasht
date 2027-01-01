@@ -19,6 +19,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.widget.Toast
+import ir.yaddasht.app.reminder.ReminderScheduler
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1837,7 +1838,7 @@ fun BoardScreen(
                 Column {
                     Text("«${note.title.ifBlank { "بدون عنوان" }}»")
                     Text(
-                        "می‌خواهی از تابلو حذف شود یا کلاً از دفترچه؟",
+                        "می‌خواهی فقط از تابلو حذف شود یا به سطل زباله هم برود؟",
                         fontSize = 13.sp,
                         color = Color.Gray
                     )
@@ -1868,7 +1869,8 @@ fun BoardScreen(
                     TextButton(
                         onClick = {
                             scope.launch(Dispatchers.IO) {
-                                noteDao.deleteById(note.id)
+                                ReminderScheduler.cancel(context, note.id, false)
+                                noteDao.trashById(note.id, System.currentTimeMillis())
                                 BoardStore.removeItem(context, note.id, currentBoard)
                                 withContext(Dispatchers.Main) {
                                     connections = connections.filterNot {
@@ -1878,12 +1880,12 @@ fun BoardScreen(
                                     saveConnections(context, currentBoard, connections)
                                     refresh()
                                     noteToDelete = null
-                                    Toast.makeText(context, "کلاً حذف شد", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "به سطل زباله رفت 🗑️", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
                     ) {
-                        Text("حذف کامل", color = Color.Red, fontWeight = FontWeight.Bold)
+                        Text("حذف و سطل زباله", color = Color.Red, fontWeight = FontWeight.Bold)
                     }
                 }
             }

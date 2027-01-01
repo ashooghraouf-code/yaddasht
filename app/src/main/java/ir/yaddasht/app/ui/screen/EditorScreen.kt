@@ -241,6 +241,8 @@ fun EditorScreen(
     var editCropCenterY by remember { mutableStateOf(0.5f) }
     var editFreeWidth by remember { mutableStateOf(0.85f) }
     var editFreeHeight by remember { mutableStateOf(0.85f) }
+    var editCropScale by remember { mutableStateOf(1f) }
+    var editCropLock by remember { mutableStateOf(false) }
     var editMaxDimension by remember { mutableIntStateOf(0) }
     var editCustomWidth by remember { mutableStateOf("") }
     var editCustomHeight by remember { mutableStateOf("") }
@@ -256,6 +258,8 @@ fun EditorScreen(
         editCropCenterY = 0.5f
         editFreeWidth = 0.85f
         editFreeHeight = 0.85f
+        editCropScale = 1f
+        editCropLock = false
         editMaxDimension = 0
         editCustomWidth = ""
         editCustomHeight = ""
@@ -466,6 +470,8 @@ fun EditorScreen(
             editCropCenterY = 0.5f
             editFreeWidth = 0.85f
             editFreeHeight = 0.85f
+            editCropScale = 1f
+            editCropLock = false
             editMaxDimension = 0
             editCustomWidth = ""
             editCustomHeight = ""
@@ -488,6 +494,8 @@ fun EditorScreen(
                 editCropCenterY = 0.5f
                 editFreeWidth = 0.85f
                 editFreeHeight = 0.85f
+                editCropScale = 1f
+                editCropLock = false
                 editMaxDimension = 0
                 editCustomWidth = ""
                 editCustomHeight = ""
@@ -515,6 +523,8 @@ fun EditorScreen(
                     editCropCenterY = 0.5f
                     editFreeWidth = 0.85f
                     editFreeHeight = 0.85f
+                    editCropScale = 1f
+                    editCropLock = false
                     editMaxDimension = 0
                     editCustomWidth = ""
                     editCustomHeight = ""
@@ -1460,7 +1470,7 @@ fun EditorScreen(
             text = {
                 Text(
                     "«${note?.title?.ifBlank { "بدون عنوان" } ?: "بدون عنوان"}» " +
-                        "همراه با ضمیمه‌هایش برای همیشه حذف می‌شود."
+                        "به سطل زباله می‌رود و تا ۳۰ روز قابل بازیابی است."
                 )
             },
             confirmButton = {
@@ -1472,10 +1482,8 @@ fun EditorScreen(
                         scope.launch {
                             if (n != null) {
                                 withContext(Dispatchers.IO) {
-                                    dao.attachmentsByNote(n.id).forEach {
-                                        File(it.filePath).delete()
-                                    }
-                                    dao.deleteById(n.id)
+                                    ReminderScheduler.cancel(context, n.id, false)
+                                    dao.trashById(n.id, System.currentTimeMillis())
                                 }
                             }
                             onBack()
@@ -1763,6 +1771,8 @@ fun EditorScreen(
     val editSource = pendingEditFiles.firstOrNull()
     if (editSource != null) {
         var previewBase by remember(editSource) { mutableStateOf<Bitmap?>(null) }
+        var dragMode by remember(editSource) { mutableIntStateOf(0) }
+        var dragAspect by remember(editSource) { mutableStateOf(1f) }
         LaunchedEffect(editSource) {
             previewBase = withContext(Dispatchers.IO) {
                 ImageEditHelper.loadNormalizedBitmap(editSource, 1400)
@@ -1774,8 +1784,8 @@ fun EditorScreen(
         val sourceDims = remember(editSource) { ImageEditHelper.sourceDimensions(editSource) }
         val rotatedDims = if (editRotation % 180 != 0) sourceDims.second to sourceDims.first else sourceDims
 
-        val customWidth = editCustomWidth.filter { it.isDigit() }.toIntOrNull() ?: 0
-        val customHeight = editCustomHeight.filter { it.isDigit() }.toIntOrNull() ?: 0
+        val customWidth = ImageEditHelper.normalizeDigits(editCustomWidth).filter { it.isDigit() }.toIntOrNull() ?: 0
+        val customHeight = ImageEditHelper.normalizeDigits(editCustomHeight).filter { it.isDigit() }.toIntOrNull() ?: 0
         val customValid = (customWidth == 0 || customWidth in 16..8000) &&
             (customHeight == 0 || customHeight in 16..8000)
         val cropActive = editCropFree || editCropAspect != null
@@ -1784,6 +1794,7 @@ fun EditorScreen(
             cropAspect = if (editCropFree) null else editCropAspect,
             cropCenterX = editCropCenterX,
             cropCenterY = editCropCenterY,
+            cropScale = editCropScale,
             useFreeCrop = editCropFree,
             freeCropWidthFraction = editFreeWidth,
             freeCropHeightFraction = editFreeHeight,
@@ -1914,23 +1925,153 @@ fun EditorScreen(
                                 .then(
                                     if (cropActive && !editBusy) {
                                         Modifier.pointerInput(previewRotated, editRotation) {
-                                            detectDragGestures { change, dragAmount ->
-                                                change.consume()
-                                                val bmp = previewRotated
-                                                if (bmp != null) {
-                                                    val boxW = size.width.toFloat()
-                                                    val boxH = size.height.toFloat()
-                                                    if (boxW > 0f && boxH > 0f) {
-                                                        val scale = minOf(boxW / bmp.width, boxH / bmp.height)
-                                                        val dispW = bmp.width * scale
-                                                        val dispH = bmp.height * scale
+                                            detectDragGestures(
+                                                onDragStart = { offset ->
+                                                    dragMode = 0
+                                                    val bmp0 = previewRotated
+                                                    if (bmp0 != null) {
+                                                        fun ad(v: Float): Float = if (v < 0f) -v else v
+                                                        val rect0 = ImageEditHelper.computeCropRect(
+                                                            bmp0.width,
+                                                            bmp0.height,
+                                                            ImageEditSpec(
+                                                                cropAspect = if (editCropFree) null else editCropAspect,
+                                                                cropCenterX = editCropCenterX,
+                                                                cropCenterY = editCropCenterY,
+                                                                useFreeCrop = editCropFree,
+                                                                freeCropWidthFraction = editFreeWidth,
+                                                                freeCropHeightFraction = editFreeHeight,
+                                                                cropScale = editCropScale
+                                                            )
+                                                        )
+                                                        val bw0 = bmp0.width.toFloat()
+                                                        val bh0 = bmp0.height.toFloat()
+                                                        val sc0 = minOf(size.width / bw0, size.height / bh0)
+                                                        val offX0 = (size.width - bw0 * sc0) / 2f
+                                                        val offY0 = (size.height - bh0 * sc0) / 2f
+                                                        val l0 = offX0 + rect0.left * sc0
+                                                        val t0 = offY0 + rect0.top * sc0
+                                                        val r0 = offX0 + rect0.right * sc0
+                                                        val b0 = offY0 + rect0.bottom * sc0
+                                                        val tol = 36.dp.toPx()
+                                                        val nearL = ad(offset.x - l0) <= tol
+                                                        val nearR = ad(offset.x - r0) <= tol
+                                                        val nearT = ad(offset.y - t0) <= tol
+                                                        val nearB = ad(offset.y - b0) <= tol
+                                                        val inX = offset.x in l0..r0
+                                                        val inY = offset.y in t0..b0
+                                                        dragAspect = if (rect0.height() > 0) rect0.width().toFloat() / rect0.height().toFloat() else 1f
+                                                        dragMode = when {
+                                                            nearL && nearT && inX && inY -> 5
+                                                            nearR && nearT && inX && inY -> 6
+                                                            nearL && nearB && inX && inY -> 7
+                                                            nearR && nearB && inX && inY -> 8
+                                                            nearL && inY -> 1
+                                                            nearR && inY -> 2
+                                                            nearT && inX -> 3
+                                                            nearB && inX -> 4
+                                                            else -> 0
+                                                        }
+                                                    }
+                                                },
+                                                onDragEnd = { dragMode = 0 },
+                                                onDragCancel = { dragMode = 0 },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    val bmp = previewRotated
+                                                    if (bmp != null) {
+                                                        val bw = bmp.width.toFloat()
+                                                        val bh = bmp.height.toFloat()
+                                                        val dispScale = minOf(size.width / bw, size.height / bh)
+                                                        val dispW = bw * dispScale
+                                                        val dispH = bh * dispScale
                                                         if (dispW > 0f && dispH > 0f) {
-                                                            editCropCenterX = (editCropCenterX + dragAmount.x / dispW).coerceIn(0f, 1f)
-                                                            editCropCenterY = (editCropCenterY + dragAmount.y / dispH).coerceIn(0f, 1f)
+                                                            val dFx = dragAmount.x / dispW
+                                                            val dFy = dragAmount.y / dispH
+                                                            val rect = ImageEditHelper.computeCropRect(
+                                                                bmp.width,
+                                                                bmp.height,
+                                                                ImageEditSpec(
+                                                                    cropAspect = if (editCropFree) null else editCropAspect,
+                                                                    cropCenterX = editCropCenterX,
+                                                                    cropCenterY = editCropCenterY,
+                                                                    useFreeCrop = editCropFree,
+                                                                    freeCropWidthFraction = editFreeWidth,
+                                                                    freeCropHeightFraction = editFreeHeight,
+                                                                    cropScale = editCropScale
+                                                                )
+                                                            )
+                                                            var l = rect.left / bw
+                                                            var t = rect.top / bh
+                                                            var r = rect.right / bw
+                                                            var b = rect.bottom / bh
+                                                            if (dragMode == 0) {
+                                                                val wf = r - l
+                                                                val hf = b - t
+                                                                editCropCenterX = (editCropCenterX + dFx).coerceIn(wf / 2f, 1f - wf / 2f)
+                                                                editCropCenterY = (editCropCenterY + dFy).coerceIn(hf / 2f, 1f - hf / 2f)
+                                                            } else {
+                                                                when (dragMode) {
+                                                                    1 -> l = (l + dFx).coerceIn(0f, r - 0.05f)
+                                                                    2 -> r = (r + dFx).coerceIn(l + 0.05f, 1f)
+                                                                    3 -> t = (t + dFy).coerceIn(0f, b - 0.05f)
+                                                                    4 -> b = (b + dFy).coerceIn(t + 0.05f, 1f)
+                                                                    5 -> { l = (l + dFx).coerceIn(0f, r - 0.05f); t = (t + dFy).coerceIn(0f, b - 0.05f) }
+                                                                    6 -> { r = (r + dFx).coerceIn(l + 0.05f, 1f); t = (t + dFy).coerceIn(0f, b - 0.05f) }
+                                                                    7 -> { l = (l + dFx).coerceIn(0f, r - 0.05f); b = (b + dFy).coerceIn(t + 0.05f, 1f) }
+                                                                    8 -> { r = (r + dFx).coerceIn(l + 0.05f, 1f); b = (b + dFy).coerceIn(t + 0.05f, 1f) }
+                                                                }
+                                                                val cx = (l + r) / 2f
+                                                                val cy = (t + b) / 2f
+                                                                val enforce = !editCropFree || editCropLock
+                                                                if (enforce) {
+                                                                    val a = if (!editCropFree) (editCropAspect ?: dragAspect) else dragAspect
+                                                                    if (a > 0f) {
+                                                                        var wf = r - l
+                                                                        var hf = b - t
+                                                                        if (dragMode == 3 || dragMode == 4) {
+                                                                            wf = (hf * a * bh / bw).coerceIn(0.05f, 1f)
+                                                                            hf = wf * bw / (a * bh)
+                                                                        } else {
+                                                                            hf = (wf * bw / (a * bh)).coerceIn(0.05f, 1f)
+                                                                            wf = hf * a * bh / bw
+                                                                        }
+                                                                        when (dragMode) {
+                                                                            1 -> l = r - wf
+                                                                            2 -> r = l + wf
+                                                                            3 -> { t = b - hf; l = cx - wf / 2f; r = cx + wf / 2f }
+                                                                            4 -> { b = t + hf; l = cx - wf / 2f; r = cx + wf / 2f }
+                                                                            5 -> { l = r - wf; t = b - hf }
+                                                                            6 -> { r = l + wf; t = b - hf }
+                                                                            7 -> { l = r - wf; b = t + hf }
+                                                                            8 -> { r = l + wf; b = t + hf }
+                                                                        }
+                                                                        if (dragMode == 1 || dragMode == 2) { t = cy - hf / 2f; b = cy + hf / 2f }
+                                                                        if (l < 0f) { r -= l; l = 0f }
+                                                                        if (r > 1f) { l -= r - 1f; r = 1f }
+                                                                        if (t < 0f) { b -= t; t = 0f }
+                                                                        if (b > 1f) { t -= b - 1f; b = 1f }
+                                                                        l = l.coerceIn(0f, 1f); r = r.coerceIn(0f, 1f)
+                                                                        t = t.coerceIn(0f, 1f); b = b.coerceIn(0f, 1f)
+                                                                    }
+                                                                }
+                                                                editCropCenterX = ((l + r) / 2f).coerceIn(0f, 1f)
+                                                                editCropCenterY = ((t + b) / 2f).coerceIn(0f, 1f)
+                                                                if (editCropFree) {
+                                                                    editFreeWidth = (r - l).coerceIn(0.05f, 1f)
+                                                                    editFreeHeight = (b - t).coerceIn(0.05f, 1f)
+                                                                } else {
+                                                                    val a2 = editCropAspect ?: 1f
+                                                                    val maxWf = if (bw / bh > a2) a2 * bh / bw else 1f
+                                                                    if (maxWf > 0f) {
+                                                                        editCropScale = ((r - l) / maxWf).coerceIn(0.05f, 1f)
+                                                                    }
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
-                                            }
+                                            )
                                         }
                                     } else {
                                         Modifier
@@ -1989,7 +2130,7 @@ fun EditorScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            if (cropActive) "برای جابه‌جایی قاب برش، روی عکس بکشید." else "پیش‌نمایش همان جهت و اندازه‌ای را نشان می‌دهد که ذخیره می‌شود.",
+                            if (cropActive) "برای جابه‌جایی قاب روی عکس بکشید؛ گوشه‌ها و لبه‌های قاب را بکشید تا اندازه‌اش تغییر کند." else "پیش‌نمایش همان جهت و اندازه‌ای را نشان می‌دهد که ذخیره می‌شود.",
                             fontSize = 12.sp,
                             color = dlgMuted
                         )
@@ -2035,9 +2176,12 @@ fun EditorScreen(
                                             if (!editBusy) {
                                                 editCropFree = isFree
                                                 editCropAspect = aspect
+                                                editCropScale = 1f
                                                 if (isFree) {
                                                     editFreeWidth = 0.85f
                                                     editFreeHeight = 0.85f
+                                                    editCropScale = 1f
+                                                    editCropLock = false
                                                 }
                                             }
                                         },
@@ -2085,14 +2229,52 @@ fun EditorScreen(
                                 )
                                 Text("${(editCropCenterY * 100).toInt().fa()}٪", fontSize = 13.sp, color = dlgText, modifier = Modifier.width(48.dp), textAlign = TextAlign.End)
                             }
+                            if (!editCropFree) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("اندازهٔ قاب", fontSize = 13.sp, color = dlgMuted, modifier = Modifier.width(44.dp))
+                                    Slider(
+                                        value = editCropScale,
+                                        onValueChange = { editCropScale = it },
+                                        valueRange = 0.2f..1f,
+                                        enabled = !editBusy,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text("${(editCropScale * 100).toInt().fa()}٪", fontSize = 13.sp, color = dlgText, modifier = Modifier.width(48.dp), textAlign = TextAlign.End)
+                                }
+                            }
                             if (editCropFree) {
                                 Spacer(Modifier.height(4.dp))
                                 Text("اندازهٔ قاب برش آزاد", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = dlgText)
+                                Spacer(Modifier.height(4.dp))
+                                Surface(
+                                    onClick = { if (!editBusy) editCropLock = !editCropLock },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (editCropLock) Saffron else DeepGreenSoft,
+                                    border = BorderStroke(1.dp, if (editCropLock) Saffron else LineGreen),
+                                    modifier = Modifier.fillMaxWidth().height(42.dp)
+                                ) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            if (editCropLock) "✓ 🔒 قفل نسبت روشن" else "🔓 قفل نسبت خاموش",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (editCropLock) Ink else PaperWhite
+                                        )
+                                    }
+                                }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text("عرض", fontSize = 13.sp, color = dlgMuted, modifier = Modifier.width(44.dp))
                                     Slider(
                                         value = editFreeWidth,
-                                        onValueChange = { editFreeWidth = it },
+                                        onValueChange = { v ->
+                                            if (editCropLock && rotatedDims.first > 0 && rotatedDims.second > 0 && editFreeHeight > 0f) {
+                                                val aspectNow = (editFreeWidth * rotatedDims.first.toFloat()) / (editFreeHeight * rotatedDims.second.toFloat())
+                                                editFreeWidth = v
+                                                editFreeHeight = (v * rotatedDims.first.toFloat() / (aspectNow * rotatedDims.second.toFloat())).coerceIn(0.1f, 1f)
+                                            } else {
+                                                editFreeWidth = v
+                                            }
+                                        },
                                         valueRange = 0.2f..1f,
                                         enabled = !editBusy,
                                         modifier = Modifier.weight(1f)
@@ -2103,7 +2285,15 @@ fun EditorScreen(
                                     Text("ارتفاع", fontSize = 13.sp, color = dlgMuted, modifier = Modifier.width(44.dp))
                                     Slider(
                                         value = editFreeHeight,
-                                        onValueChange = { editFreeHeight = it },
+                                        onValueChange = { v ->
+                                            if (editCropLock && rotatedDims.first > 0 && rotatedDims.second > 0 && editFreeWidth > 0f) {
+                                                val aspectNow = (editFreeWidth * rotatedDims.first.toFloat()) / (editFreeHeight * rotatedDims.second.toFloat())
+                                                editFreeHeight = v
+                                                editFreeWidth = (v * aspectNow * rotatedDims.second.toFloat() / rotatedDims.first.toFloat()).coerceIn(0.1f, 1f)
+                                            } else {
+                                                editFreeHeight = v
+                                            }
+                                        },
                                         valueRange = 0.2f..1f,
                                         enabled = !editBusy,
                                         modifier = Modifier.weight(1f)
@@ -2159,7 +2349,7 @@ fun EditorScreen(
                             OutlinedTextField(
                                 value = editCustomWidth,
                                 onValueChange = { v ->
-                                    editCustomWidth = v.filter { it.isDigit() }.take(5)
+                                    editCustomWidth = ImageEditHelper.normalizeDigits(v).filter { it.isDigit() }.take(5)
                                     if (editCustomWidth.isNotEmpty() || editCustomHeight.isNotEmpty()) editMaxDimension = 0
                                 },
                                 label = { Text("عرض دلخواه (پیکسل)") },
@@ -2172,7 +2362,7 @@ fun EditorScreen(
                             OutlinedTextField(
                                 value = editCustomHeight,
                                 onValueChange = { v ->
-                                    editCustomHeight = v.filter { it.isDigit() }.take(5)
+                                    editCustomHeight = ImageEditHelper.normalizeDigits(v).filter { it.isDigit() }.take(5)
                                     if (editCustomWidth.isNotEmpty() || editCustomHeight.isNotEmpty()) editMaxDimension = 0
                                 },
                                 label = { Text("ارتفاع دلخواه (پیکسل)") },
@@ -2188,8 +2378,12 @@ fun EditorScreen(
                             Text("عرض و ارتفاع دلخواه باید بین ۱۶ تا ۸۰۰۰ پیکسل باشند.", fontSize = 12.sp, color = dlgError)
                         }
                         Spacer(Modifier.height(6.dp))
+                        if (customValid && ((customWidth > 0) xor (customHeight > 0))) {
+                            Text("فقط یک ضلع وارد شده؛ ضلع دیگر متناسب تنظیم می‌شود.", fontSize = 12.sp, color = dlgMuted)
+                            Spacer(Modifier.height(2.dp))
+                        }
                         Text(
-                            "ابعاد تقریبی خروجی: ${outputDims.first.fa()} × ${outputDims.second.fa()} پیکسل",
+                            "ابعاد خروجی: ${outputDims.first.fa()} × ${outputDims.second.fa()} پیکسل",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = Saffron

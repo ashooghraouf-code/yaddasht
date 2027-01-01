@@ -19,5 +19,6 @@ data class Task(
     val reminderTime: Long = 0,
     val hasReminder: Boolean = false,
     //remote_id یکتای سرور سینک؛ برای وظیفه‌های فقط-محلی null است.
-    val remoteId: String? = null
+    val remoteId: String? = null,
+    val deletedAt: Long? = null
 )

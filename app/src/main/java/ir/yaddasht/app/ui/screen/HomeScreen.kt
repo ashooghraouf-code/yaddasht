@@ -681,6 +681,7 @@ fun HomeScreen(
     var query by rememberSaveable { mutableStateOf("") }
 
     var noteToDelete by remember { mutableStateOf<Note?>(null) }
+    var showTrash by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
     var hideMemory by rememberSaveable { mutableStateOf(false) }
 
@@ -822,6 +823,7 @@ fun HomeScreen(
                         onRestore = { restoreLauncher.launch(arrayOf("*/*")) },
                         onThemePicker = { showThemePicker = true },
                         onSyncSettings = { showSyncSettings = true },
+                        onTrash = { showTrash = true },
                         onBg = onBg,
                         onBgMuted = onBgMuted,
                         onBgAccent = onBgAccent
@@ -1023,7 +1025,7 @@ fun HomeScreen(
                                             onDelete = {
                                                 scope.launch(Dispatchers.IO) {
                                                     ReminderScheduler.cancelAll(context, task.id, true)
-                                                    taskDao.deleteById(task.id)
+                                                    taskDao.trashById(task.id, System.currentTimeMillis())
                                                 }
                                             }
                                         )
@@ -1576,7 +1578,7 @@ fun HomeScreen(
                                                 onDelete = {
                                                     scope.launch(Dispatchers.IO) {
                                                         ReminderScheduler.cancelAll(context, task.id, true)
-                                                        taskDao.deleteById(task.id)
+                                                        taskDao.trashById(task.id, System.currentTimeMillis())
                                                     }
                                                 }
                                             )
@@ -1753,6 +1755,10 @@ fun HomeScreen(
         )
     }
 
+    if (showTrash) {
+        TrashDialog(dao = dao, taskDao = taskDao, onDismiss = { showTrash = false })
+    }
+
     noteToDelete?.let { note ->
         AlertDialog(
             onDismissRequest = { noteToDelete = null },
@@ -1760,7 +1766,7 @@ fun HomeScreen(
                 Text("حذف یادداشت؟", fontFamily = LalezarFont, fontSize = 20.sp)
             },
             text = {
-                Text("«${note.title.ifBlank { "بدون عنوان" }}» همراه با ضمیمه‌هایش برای همیشه حذف می‌شود.")
+                Text("«${note.title.ifBlank { "بدون عنوان" }}» به سطل زباله می‌رود و تا ۳۰ روز قابل بازیابی است.")
             },
             confirmButton = {
                 TextButton(
@@ -1768,9 +1774,8 @@ fun HomeScreen(
                         noteToDelete = null
 
                         scope.launch(Dispatchers.IO) {
-                            val attachments = dao.attachmentsByNote(note.id)
-                            dao.deleteById(note.id)
-                            attachments.forEach { File(it.filePath).delete() }
+                            ReminderScheduler.cancel(context, note.id, false)
+                            dao.trashById(note.id, System.currentTimeMillis())
                         }
                     }
                 ) {
@@ -2595,6 +2600,130 @@ private fun togglePin(scope: CoroutineScope, dao: NoteDao, note: Note) {
 }
 
 @Composable
+private fun TrashDialog(
+    dao: NoteDao,
+    taskDao: TaskDao,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val trashedNotes by dao.observeTrashedNotes().collectAsState(initial = emptyList())
+    val trashedTasks by taskDao.observeTrashedTasks().collectAsState(initial = emptyList())
+    var confirmNoteId by remember { mutableStateOf<Long?>(null) }
+    var confirmTaskId by remember { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            val cutoff = System.currentTimeMillis() - 30L * 86_400_000L
+            dao.trashedNotesSync().forEach { n ->
+                val d = n.deletedAt
+                if (d != null && d < cutoff) {
+                    dao.attachmentsByNote(n.id).forEach { File(it.filePath).delete() }
+                    dao.deleteById(n.id)
+                }
+            }
+            taskDao.trashedTasksSync().forEach { t ->
+                val d = t.deletedAt
+                if (d != null && d < cutoff) {
+                    taskDao.taskAttachmentsByTask(t.id).forEach { File(it.filePath).delete() }
+                    ReminderScheduler.cancelAll(context, t.id, true)
+                    taskDao.deleteById(t.id)
+                }
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("🗑️ سطل زباله", fontFamily = LalezarFont, fontSize = 20.sp) },
+        text = {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .height(480.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text("حذف‌ها تا ۳۰ روز نگه داشته می‌شوند؛ بعد از آن برای همیشه پاک می‌شوند.", fontSize = 12.sp, color = Color.Gray)
+                Spacer(Modifier.height(10.dp))
+                if (trashedNotes.isEmpty() && trashedTasks.isEmpty()) {
+                    Text("سطل زباله خالی است.", fontSize = 14.sp)
+                }
+                trashedNotes.forEach { note ->
+                    val deletedAtMs = note.deletedAt ?: System.currentTimeMillis()
+                    val elapsedDays = ((System.currentTimeMillis() - deletedAtMs) / 86_400_000L).toInt()
+                    val daysLeft = (30 - elapsedDays).coerceIn(0, 30)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("📝 " + note.title.ifBlank { "بدون عنوان" }, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("حذف‌شده: " + FaDate.full(deletedAtMs) + " • " + daysLeft.fa() + " روز مانده", fontSize = 11.sp, color = Color.Gray)
+                        }
+                        if (confirmNoteId == note.id) {
+                            TextButton(onClick = {
+                                scope.launch(Dispatchers.IO) {
+                                    ReminderScheduler.cancel(context, note.id, false)
+                                    dao.attachmentsByNote(note.id).forEach { File(it.filePath).delete() }
+                                    dao.deleteById(note.id)
+                                    withContext(Dispatchers.Main) { confirmNoteId = null }
+                                }
+                            }) { Text("برای همیشه حذف شود", color = Brick, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                        } else {
+                            TextButton(onClick = {
+                                scope.launch(Dispatchers.IO) {
+                                    dao.restoreById(note.id)
+                                    if (note.reminderAt > System.currentTimeMillis()) {
+                                        ReminderScheduler.schedule(context, note.id, note.title, note.reminderAt, false)
+                                    }
+                                }
+                            }) { Text("بازیابی", fontSize = 12.sp) }
+                            TextButton(onClick = { confirmNoteId = note.id }) { Text("حذف دائمی", color = Brick, fontSize = 12.sp) }
+                        }
+                    }
+                }
+                trashedTasks.forEach { task ->
+                    val deletedAtMs = task.deletedAt ?: System.currentTimeMillis()
+                    val elapsedDays = ((System.currentTimeMillis() - deletedAtMs) / 86_400_000L).toInt()
+                    val daysLeft = (30 - elapsedDays).coerceIn(0, 30)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("✅ " + task.title.ifBlank { "بدون عنوان" }, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("حذف‌شده: " + FaDate.full(deletedAtMs) + " • " + daysLeft.fa() + " روز مانده", fontSize = 11.sp, color = Color.Gray)
+                        }
+                        if (confirmTaskId == task.id) {
+                            TextButton(onClick = {
+                                scope.launch(Dispatchers.IO) {
+                                    ReminderScheduler.cancelAll(context, task.id, true)
+                                    taskDao.taskAttachmentsByTask(task.id).forEach { File(it.filePath).delete() }
+                                    taskDao.deleteById(task.id)
+                                    withContext(Dispatchers.Main) { confirmTaskId = null }
+                                }
+                            }) { Text("برای همیشه حذف شود", color = Brick, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                        } else {
+                            TextButton(onClick = {
+                                scope.launch(Dispatchers.IO) {
+                                    taskDao.restoreById(task.id)
+                                    val nowMs = System.currentTimeMillis()
+                                    val whenMs = when {
+                                        task.hasReminder && task.reminderTime > nowMs -> task.reminderTime
+                                        task.dueDate > nowMs -> task.dueDate
+                                        else -> 0L
+                                    }
+                                    if (whenMs > 0L) {
+                                        ReminderScheduler.scheduleMulti(context, task.id, task.title, whenMs, true, setOf(LeadTime.NONE))
+                                    }
+                                }
+                            }) { Text("بازیابی", fontSize = 12.sp) }
+                            TextButton(onClick = { confirmTaskId = task.id }) { Text("حذف دائمی", color = Brick, fontSize = 12.sp) }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } },
+        dismissButton = {}
+    )
+}
+
+@Composable
 private fun HomeHeader(
     count: Int,
     onStats: () -> Unit,
@@ -2602,6 +2731,7 @@ private fun HomeHeader(
     onRestore: () -> Unit,
     onThemePicker: () -> Unit,
     onSyncSettings: () -> Unit,
+    onTrash: () -> Unit,
     onBg: Color,
     onBgMuted: Color,
     onBgAccent: Color
@@ -2668,6 +2798,7 @@ private fun HomeHeader(
                     Icon(Icons.Filled.FileDownload, "بازیابی", tint = onBgMuted, modifier = Modifier.size(17.dp))
                 }
                 HeaderIcon(onClick = onSyncSettings) { Text("☁️", fontSize = 15.sp) }
+                HeaderIcon(onClick = onTrash) { Text("🗑", fontSize = 15.sp) }
                 HeaderIcon(onClick = onStats) {
                     Icon(Icons.Filled.BarChart, "آمار", tint = onBgMuted, modifier = Modifier.size(17.dp))
                 }
@@ -2750,6 +2881,7 @@ private fun AppGuideDialog(
                 GuideRow("📝", "یادداشت‌ها", "دفترچهٔ بی‌نهایت؛ کاغذ رنگی و طرح‌دار، قفلِ رمز با کد بازیابی، چک‌لیست، دیکتهٔ مداوم، ضمیمهٔ عکس/صدا/فایل، و خروجی PDF/Word/عکس/JSON.")
                 GuideRow("📋", "کپی در چراغ راه", "هر متنی را در پیامک یا برنامه‌های دیگر انتخاب کنید و «کپی در چراغ راه» را بزنید؛ متن مستقیم به‌صورت یادداشت جدید ذخیره می‌شود (مثلاً کد پیامک).")
                 GuideRow("🔗", "اشتراک‌گذاری", "از منوی اشتراکِ هر برنامه می‌توانید متن، عکس یا ویدیو (تکی یا چندتایی) را با «ذخیره در چراغ راه» بفرستید تا یادداشت تازه ساخته شود؛ نوشتهٔ همراه، متنِ همان یادداشت می‌شود.")
+                GuideRow("🗑️", "سطل زباله", "حذف‌ها اول به سطل می‌روند و تا ۳۰ روز از آیکن سطل بالای صفحه می‌توانید بازیابی‌شان کنید یا برای همیشه حذفشان کنید.")
                 GuideRow("🖼️", "ویرایش عکس", "هنگام افزودن عکس می‌توانید بچرخانید، برش آزاد یا نسبت آماده را با جای قابل‌جابه‌جایی انتخاب کنید و اندازهٔ دلخواه (عرض/ارتفاع) بدهید؛ پیش‌نمایش زنده و خروجیِ آماده با ابعاد و حجم نمایش داده می‌شود و اصل عکس تغییری نمی‌کند.")
                 GuideRow("📎", "باز کردن ضمیمه‌ها", "با لمس هر ضمیمهٔ PDF، Word یا فایل دیگر، محتوا همان‌جا با برنامهٔ مناسب باز می‌شود؛ عکس هم تمام‌صفحه نمایش داده می‌شود و دکمهٔ ارسال/حذف هم کنارش هست.")
                 GuideRow("✅", "وظیفه", "لیست کارها با سررسید و ساعت، اولویت، یادآورِ چندمرحله‌ای و تیکِ انجام.")

@@ -41,7 +41,7 @@ class BootReceiver : BroadcastReceiver() {
                     }
                 }
 
-                db.dao().allNotesSync().forEach { note ->
+                db.dao().allNotesSync().filter { it.deletedAt == null }.forEach { note ->
                     if (note.reminderAt > now) {
                         val leads = setOf(LeadTime.NONE, LeadTime.HOUR_1)
                         ReminderScheduler.scheduleMulti(
