@@ -237,6 +237,72 @@ test("responses do not send a wildcard CORS header", async () => {
   assert.equal(res.headers.get("Access-Control-Allow-Origin"), null);
 });
 
+test("GET /items requires the device token", async () => {
+  const env = makeEnv();
+  assert.equal((await call(env, "GET", "/items")).status, 401);
+  assert.equal((await call(env, "GET", "/items/fixed-id-1")).status, 401);
+  assert.equal((await call(env, "GET", "/items", undefined, "wrong")).status, 401);
+  assert.equal((await call(env, "GET", "/items", undefined, "test-token")).status, 200);
+});
+
+test("GET /items lists only permanent stored items", async () => {
+  const env = makeEnv();
+  await call(env, "POST", "/notes", { title: "یادداشت", body: "متن" }, "test-token");
+  await call(env, "POST", "/tasks", { title: "کار", remoteId: "task-1" }, "test-token");
+  await call(env, "POST", "/mcp", {
+    jsonrpc: "2.0", id: 1, method: "tools/call",
+    params: { name: "add_note", arguments: { body: "در صف" } },
+  }, "test-token");
+
+  const r = await call(env, "GET", "/items", undefined, "test-token");
+  assert.equal(r.status, 200);
+  assert.equal(r.json.ok, true);
+  assert.equal(r.json.items.length, 2);
+  for (const item of r.json.items) {
+    assert.equal(item.status, "stored");
+    assert.ok(item.remote_id);
+    assert.ok(item.data);
+  }
+  const task = r.json.items.find((x) => x.remote_id === "task-1");
+  assert.equal(task.type, "task");
+  assert.equal(task.data.title, "کار");
+
+  const limited = await call(env, "GET", "/items?limit=1", undefined, "test-token");
+  assert.equal(limited.json.items.length, 1);
+});
+
+test("GET /items/<remoteId> returns one permanent item", async () => {
+  const env = makeEnv();
+  const created = await call(env, "POST", "/notes", {
+    title: "موجود", body: "نسخه ۱", remoteId: "note-1",
+  }, "test-token");
+  assert.equal(created.status, 201);
+  await call(env, "POST", "/notes", {
+    title: "موجود", body: "نسخه ۲", remoteId: "note-1",
+  }, "test-token");
+
+  const r = await call(env, "GET", "/items/note-1", undefined, "test-token");
+  assert.equal(r.status, 200);
+  assert.equal(r.json.item.remote_id, "note-1");
+  assert.equal(r.json.item.type, "note");
+  assert.equal(r.json.item.data.body, "نسخه ۲");
+  assert.ok(r.json.item.updated_at);
+
+  const missing = await call(env, "GET", "/items/does-not-exist", undefined, "test-token");
+  assert.equal(missing.status, 404);
+  assert.equal(missing.json.error.code, "not_found");
+
+  const bad = await call(env, "GET", "/items/a%2Fb", undefined, "test-token");
+  assert.equal(bad.status, 400);
+  assert.equal(bad.json.error.code, "invalid_field");
+});
+
+test("GET /items is not allowed with another method", async () => {
+  const env = makeEnv();
+  const r = await call(env, "POST", "/items", { title: "x" }, "test-token");
+  assert.equal(r.status, 405);
+});
+
 test("X-Device-Token header is also accepted", async () => {
   const env = makeEnv();
   const res = await worker.fetch(
