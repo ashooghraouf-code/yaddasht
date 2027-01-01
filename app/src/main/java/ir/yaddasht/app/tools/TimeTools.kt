@@ -179,8 +179,8 @@ internal fun PomodoroTool() {
             }
         }
     }
-    val phaseName = when (phase) { 0 -> "تمرکز"; 1 -> "استراحت کوتاه"; 2 -> "استراحت بلند" }
-    val phaseColor = when (phase) { 0 -> Tb.red; 1 -> Tb.green; else -> Tb.teal }
+    val phaseName = when (phase) { 0 -> "تمرکز"; 1 -> "استراحت کوتاه"; 2 -> "استراحت بلند"; else -> "تمرکز" }
+    val phaseColor = when (phase) { 0 -> Tb.red; 1 -> Tb.green; 2 -> Tb.teal; else -> Tb.gold }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(8.dp))
         Text("پومودورو ${cycle.faNum()}", color = Tb.muted, fontSize = 13.sp)
