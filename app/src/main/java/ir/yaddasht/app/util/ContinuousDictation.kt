@@ -22,22 +22,27 @@ sealed class DictationState {
 class ContinuousDictation(private val context: Context) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
-
     private var recognizer: SpeechRecognizer? = null
 
     @Volatile
     private var active = false
 
-    @Volatile
-    private var restartPending = false
+    private var sessionSeq = 0
+    private var sessionTerminal = false
+    private var sessionReady = false
+    private var restartScheduled = false
+    private var partialSalvagedSeq = -1
+    private var readyWatchdog: Runnable? = null
+    private var endWatchdog: Runnable? = null
+    private var restartRunnable: Runnable? = null
+    private var failuresWithoutReady = 0
+    private var networkStreak = 0
+    private var startFailureStreak = 0
 
-    private var noMatchStreak = 0
-    private var watchdog: Runnable? = null
-
-    private val _committed = MutableStateFlow("")
+    private val _committed = MutableStateFlow<String>("")
     val committed: StateFlow<String> = _committed
 
-    private val _partial = MutableStateFlow("")
+    private val _partial = MutableStateFlow<String>("")
     val partial: StateFlow<String> = _partial
 
     private val _state = MutableStateFlow<DictationState>(DictationState.Idle)
@@ -46,147 +51,152 @@ class ContinuousDictation(private val context: Context) {
     val isAvailable: Boolean
         get() = SpeechRecognizer.isRecognitionAvailable(context)
 
-    private val listener = object : RecognitionListener {
+    private fun makeListener(seq: Int) = object : RecognitionListener {
+        private fun valid(): Boolean = active && seq == sessionSeq && !sessionTerminal
+
         override fun onReadyForSpeech(params: Bundle?) {
-            noMatchStreak = 0
-            cancelWatchdog()
-            if (active) {
-                _state.value = DictationState.Listening
-            }
+            if (!valid()) return
+            sessionReady = true
+            failuresWithoutReady = 0
+            startFailureStreak = 0
+            cancelReadyWatchdog()
+            _state.value = DictationState.Listening
         }
 
         override fun onBeginningOfSpeech() {
-            if (active) {
-                _state.value = DictationState.Hearing
-            }
+            if (!valid()) return
+            cancelReadyWatchdog()
+            _state.value = DictationState.Hearing
         }
 
-        override fun onRmsChanged(rmsdB: Float) {
-        }
-
-        override fun onBufferReceived(buffer: ByteArray?) {
-        }
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
 
         override fun onEndOfSpeech() {
-            if (active) {
-                scheduleRestart(120L)
-            }
+            if (!valid()) return
+            armEndWatchdog(seq)
         }
 
         override fun onError(error: Int) {
-            if (!active) return
-
+            if (!valid()) return
+            sessionTerminal = true
+            cancelWatchdogs()
             when (error) {
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
+                    salvagePartial(seq)
                     fail("دسترسی میکروفون نداری؛ دیکته متوقف شد.")
                 }
-
-                else -> {
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
+                    scheduleRestart(seq, 700L)
+                }
+                SpeechRecognizer.ERROR_CLIENT -> {
+                    salvagePartial(seq)
                     resetRecognizer()
-                    transientRestart()
+                    scheduleRestart(seq, 600L)
+                }
+                SpeechRecognizer.ERROR_AUDIO -> {
+                    salvagePartial(seq)
+                    resetRecognizer()
+                    scheduleRestart(seq, 500L)
+                }
+                SpeechRecognizer.ERROR_SPEECH_TIMEOUT, SpeechRecognizer.ERROR_NO_MATCH -> {
+                    salvagePartial(seq)
+                    if (sessionReady) scheduleRestart(seq, 220L) else noReadyFailure(seq)
+                }
+                SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_SERVER -> {
+                    salvagePartial(seq)
+                    networkStreak++
+                    if (sessionReady) {
+                        scheduleRestart(seq, networkDelay())
+                    } else {
+                        noReadyFailure(seq)
+                    }
+                }
+                else -> {
+                    salvagePartial(seq)
+                    if (sessionReady) scheduleRestart(seq, 400L) else noReadyFailure(seq)
                 }
             }
         }
 
         override fun onResults(results: Bundle?) {
-            if (!active) return
-
+            if (!valid()) return
+            sessionTerminal = true
+            cancelWatchdogs()
             val text = results
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
-
             if (!text.isNullOrBlank()) {
                 appendFinal(text)
-                noMatchStreak = 0
                 _partial.value = ""
-                resetRecognizer()
-                scheduleRestart(120L)
+                failuresWithoutReady = 0
+                networkStreak = 0
+                startFailureStreak = 0
+                scheduleRestart(seq, 100L)
             } else {
-                _partial.value = ""
-                resetRecognizer()
-                transientRestart()
+                salvagePartial(seq)
+                if (sessionReady) scheduleRestart(seq, 220L) else noReadyFailure(seq)
             }
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
-            if (!active) return
-
+            if (!valid()) return
             val text = partialResults
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
-
             if (!text.isNullOrBlank()) {
+                cancelReadyWatchdog()
                 _partial.value = text
                 _state.value = DictationState.Hearing
             }
         }
 
-        override fun onEvent(eventType: Int, params: Bundle?) {
-        }
+        override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 
     fun start() {
         if (active) return
-
         if (!isAvailable) {
             fail("این دستگاه سرویس گفتار فعال ندارد.")
             return
         }
-
         active = true
-        noMatchStreak = 0
-        restartPending = false
+        failuresWithoutReady = 0
+        networkStreak = 0
+        startFailureStreak = 0
+        partialSalvagedSeq = -1
         _committed.value = ""
         _partial.value = ""
         _state.value = DictationState.Listening
-
         beginListening()
     }
 
     fun stop(): String {
-        val p = _partial.value
-        val full = if (p.isNotBlank()) {
-            if (_committed.value.isBlank()) p else _committed.value + "\n" + p
-        } else {
-            _committed.value
+        val p = _partial.value.trim()
+        val full = when {
+            p.isNotBlank() && _committed.value.isBlank() -> p
+            p.isNotBlank() -> _committed.value + "\n" + p
+            else -> _committed.value
         }
-
+        sessionSeq++
         active = false
-        restartPending = false
-        noMatchStreak = 0
-
-        cancelWatchdog()
+        cancelAllTasks()
         mainHandler.removeCallbacksAndMessages(null)
-
-        try {
-            recognizer?.stopListening()
-        } catch (_: Exception) {
-        }
-
+        try { recognizer?.cancel() } catch (_: Exception) {}
         resetRecognizer()
-
         _partial.value = ""
         _committed.value = ""
         _state.value = DictationState.Idle
-
         return full
     }
 
     fun cancel() {
+        sessionSeq++
         active = false
-        restartPending = false
-        noMatchStreak = 0
-
-        cancelWatchdog()
+        cancelAllTasks()
         mainHandler.removeCallbacksAndMessages(null)
-
-        try {
-            recognizer?.stopListening()
-        } catch (_: Exception) {
-        }
-
+        try { recognizer?.cancel() } catch (_: Exception) {}
         resetRecognizer()
-
         _partial.value = ""
         _committed.value = ""
         _state.value = DictationState.Idle
@@ -206,134 +216,166 @@ class ContinuousDictation(private val context: Context) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 5000L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3500L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L)
         }
 
     private fun beginListening() {
         if (!active) return
+        cancelWatchdogs()
+        restartScheduled = false
+        restartRunnable = null
+        sessionSeq++
+        val seq = sessionSeq
+        sessionTerminal = false
+        sessionReady = false
 
-        resetRecognizer()
-
-        val r = try {
+        val r = recognizer ?: try {
             SpeechRecognizer.createSpeechRecognizer(context)
         } catch (_: Exception) {
-            fail("ساخت موتور گفتار ناموفق بود.")
+            onStartFailure(seq)
             return
-        }
+        }.also { recognizer = it }
 
-        recognizer = r
-        r.setRecognitionListener(listener)
-
+        r.setRecognitionListener(makeListener(seq))
         try {
             r.startListening(buildIntent())
             _state.value = DictationState.Listening
-            armWatchdog()
+            armReadyWatchdog(seq)
         } catch (_: Exception) {
-            resetRecognizer()
-
-            val r2 = try {
-                SpeechRecognizer.createSpeechRecognizer(context)
-            } catch (_: Exception) {
-                fail("شروع دیکته ناموفق بود. میکروفون/سرویس گفتار را بررسی کن.")
-                return
-            }
-
-            recognizer = r2
-            r2.setRecognitionListener(listener)
-
-            try {
-                r2.startListening(buildIntent())
-                _state.value = DictationState.Listening
-                armWatchdog()
-            } catch (_: Exception) {
-                fail("شروع دیکته ناموفق بود. میکروفون/سرویس گفتار را بررسی کن.")
-            }
+            onStartFailure(seq)
         }
     }
 
-    private fun armWatchdog() {
-        cancelWatchdog()
-
-        val runnable = Runnable {
-            if (active && !restartPending) {
-                resetRecognizer()
-                scheduleRestart(250L)
-            }
+    private fun onStartFailure(seq: Int) {
+        if (!active || seq != sessionSeq) return
+        sessionTerminal = true
+        cancelWatchdogs()
+        resetRecognizer()
+        startFailureStreak++
+        if (startFailureStreak >= 4) {
+            fail("شروع دیکته ناموفق بود. میکروفون/سرویس گفتار را بررسی کن.")
+        } else {
+            scheduleRestart(seq, 600L * startFailureStreak)
         }
-
-        watchdog = runnable
-        mainHandler.postDelayed(runnable, 3500L)
     }
 
-    private fun cancelWatchdog() {
-        watchdog?.let { mainHandler.removeCallbacks(it) }
-        watchdog = null
-    }
-
-    private fun scheduleRestart(delayMs: Long) {
-        if (!active || restartPending) return
-
-        restartPending = true
-        _state.value = DictationState.Restarting
-
-        mainHandler.postDelayed({
-            restartPending = false
-            if (active) {
-                beginListening()
-            }
-        }, delayMs.coerceAtLeast(80L))
-    }
-
-    private fun transientRestart() {
-        _partial.value = ""
-        noMatchStreak++
-
-        if (noMatchStreak >= 15) {
+    private fun noReadyFailure(seq: Int) {
+        failuresWithoutReady++
+        if (failuresWithoutReady >= 6) {
             fail("سرویس گفتار پاسخ نداد؛ چند بار تلاش کرد و متوقف شد.")
             return
         }
-
-        scheduleRestart(restartDelay())
+        val delay = (500L * failuresWithoutReady).coerceAtMost(3000L)
+        scheduleRestart(seq, delay)
     }
 
-    private fun restartDelay(): Long = when {
-        noMatchStreak <= 1 -> 150L
-        noMatchStreak <= 3 -> 500L
-        noMatchStreak <= 5 -> 1200L
-        noMatchStreak <= 8 -> 2200L
-        else -> 3500L
+    private fun networkDelay(): Long = when {
+        networkStreak <= 1 -> 500L
+        networkStreak == 2 -> 1000L
+        networkStreak == 3 -> 2000L
+        else -> 4000L
+    }
+
+    private fun armReadyWatchdog(seq: Int) {
+        cancelReadyWatchdog()
+        val r = Runnable {
+            if (active && seq == sessionSeq && !sessionTerminal && !sessionReady) {
+                sessionTerminal = true
+                resetRecognizer()
+                failuresWithoutReady++
+                if (failuresWithoutReady >= 4) {
+                    fail("سرویس گفتار آماده نشد؛ دیکته متوقف شد. دوباره تلاش کن.")
+                } else {
+                    scheduleRestart(seq, 800L)
+                }
+            }
+        }
+        readyWatchdog = r
+        mainHandler.postDelayed(r, 8000L)
+    }
+
+    private fun armEndWatchdog(seq: Int) {
+        cancelEndWatchdog()
+        val r = Runnable {
+            if (active && seq == sessionSeq && !sessionTerminal) {
+                sessionTerminal = true
+                salvagePartial(seq)
+                try { recognizer?.cancel() } catch (_: Exception) {}
+                scheduleRestart(seq, 150L)
+            }
+        }
+        endWatchdog = r
+        mainHandler.postDelayed(r, 2500L)
+    }
+
+    private fun cancelReadyWatchdog() {
+        readyWatchdog?.let { mainHandler.removeCallbacks(it) }
+        readyWatchdog = null
+    }
+
+    private fun cancelEndWatchdog() {
+        endWatchdog?.let { mainHandler.removeCallbacks(it) }
+        endWatchdog = null
+    }
+
+    private fun cancelWatchdogs() {
+        cancelReadyWatchdog()
+        cancelEndWatchdog()
+    }
+
+    private fun cancelAllTasks() {
+        cancelWatchdogs()
+        restartRunnable?.let { mainHandler.removeCallbacks(it) }
+        restartRunnable = null
+        restartScheduled = false
+    }
+
+    private fun scheduleRestart(seq: Int, delayMs: Long) {
+        if (!active || restartScheduled || seq != sessionSeq) return
+        restartScheduled = true
+        _state.value = DictationState.Restarting
+        val r = Runnable {
+            restartRunnable = null
+            restartScheduled = false
+            if (active && seq == sessionSeq) {
+                beginListening()
+            }
+        }
+        restartRunnable = r
+        mainHandler.postDelayed(r, delayMs.coerceAtLeast(80L))
+    }
+
+    private fun salvagePartial(seq: Int) {
+        if (partialSalvagedSeq == seq) return
+        partialSalvagedSeq = seq
+        val p = _partial.value.trim()
+        if (p.isNotBlank()) appendFinal(p)
+        _partial.value = ""
     }
 
     private fun resetRecognizer() {
-        try {
-            recognizer?.destroy()
-        } catch (_: Exception) {
-        }
+        try { recognizer?.destroy() } catch (_: Exception) {}
         recognizer = null
     }
 
     private fun appendFinal(text: String) {
-        if (text.isBlank()) return
-
+        val t = text.trim()
+        if (t.isBlank()) return
         _committed.value = if (_committed.value.isBlank()) {
-            text
+            t
         } else {
-            _committed.value + "\n" + text
+            _committed.value + "\n" + t
         }
     }
 
     private fun fail(message: String) {
+        if (_partial.value.isNotBlank()) salvagePartial(sessionSeq)
+        sessionSeq++
         active = false
-        restartPending = false
-        noMatchStreak = 0
-
-        cancelWatchdog()
+        cancelAllTasks()
         mainHandler.removeCallbacksAndMessages(null)
-
         _state.value = DictationState.Error(message)
         resetRecognizer()
     }
 }
-// ✅ END OF ContinuousDictation.kt
