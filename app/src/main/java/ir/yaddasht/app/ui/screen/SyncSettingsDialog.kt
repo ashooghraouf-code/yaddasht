@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ir.yaddasht.app.util.ClipboardToNote
 import ir.yaddasht.app.util.SyncManager
 import ir.yaddasht.app.util.SyncSettings
 import ir.yaddasht.app.util.SyncWorker
@@ -49,6 +50,7 @@ fun SyncSettingsDialog(onDismiss: () -> Unit) {
     var token by remember { mutableStateOf(SyncSettings.deviceToken(context)) }
     var autoSync by remember { mutableStateOf(SyncSettings.syncEnabled(context)) }
     var uploadExisting by remember { mutableStateOf(SyncSettings.uploadExistingEnabled(context)) }
+    var clipAuto by remember { mutableStateOf(ClipboardToNote.isEnabled(context)) }
     var busy by remember { mutableStateOf(false) }
     var urlError by remember { mutableStateOf<String?>(null) }
     var status by remember {
@@ -76,7 +78,7 @@ fun SyncSettingsDialog(onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("همگام‌سازی سرور ☁️") },
+        title = { Text("تنظیمات و همگام‌سازی ☁️") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
@@ -141,6 +143,30 @@ fun SyncSettingsDialog(onDismiss: () -> Unit) {
                     )
                     Text(
                         "آپلود یادداشت‌ها و وظیفه‌های موجود روی گوشی (پیش‌فرض خاموش)",
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(
+                        checked = clipAuto,
+                        onCheckedChange = { on ->
+                            clipAuto = on
+                            ClipboardToNote.setEnabled(context, on)
+                            if (on) {
+                                scope.launch {
+                                    ClipboardToNote.captureIfNeeded(context)
+                                }
+                            }
+                        }
+                    )
+                    Text(
+                        "کپی خودکار در یادداشت: هر متنی که در گوشی کپی کنی، وقتی وارد چراغ راه شوی " +
+                            "به‌صورت یادداشت جدید ذخیره می‌شود. (اندروید ۱۰ به بعد اجازه خواندن " +
+                            "کلیپ‌بورد در پس‌زمینه را نمی‌دهد.)",
                         fontSize = 13.sp,
                         modifier = Modifier.weight(1f)
                     )
