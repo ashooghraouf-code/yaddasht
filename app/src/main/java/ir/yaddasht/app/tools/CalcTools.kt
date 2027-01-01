@@ -584,7 +584,7 @@ internal fun AgeTool() {
                 val diff = abs(db - da)
                 ResultBox("فاصله", "${money(diff.toDouble())} روز", Tb.gold)
                 Spacer(Modifier.height(8.dp))
-                ResultBox("تقریبی", "${(diff / 7).faNum()} هفته · ${(diff / 30).faNum()} ماه", Tb.muted)
+                ResultBox("تقریبی", "${(diff / 7).toInt().faNum()} هفته · ${(diff / 30).toInt().faNum()} ماه", Tb.muted)
             }
         }
     }
@@ -658,8 +658,8 @@ internal fun AlgebraTool() {
                     Box(Modifier.weight(1f)) { NumField("عدد دوم", b) { b = it } }
                 }
                 Spacer(Modifier.height(14.dp))
-                val x = a.toNum()?.toLong(); val y = b.toNum()?.toLong()
-                if (x == null || y == null || x <= 0 || y <= 0) {
+                val x = a.toNum()?.toLong() ?: 0L; val y = b.toNum()?.toLong() ?: 0L
+                if (x <= 0 || y <= 0) {
                     ResultBox("ب.م.م و ک.م.م", "—", Tb.gold)
                 } else {
                     var g = x; var h = y
