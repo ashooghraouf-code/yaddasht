@@ -1,0 +1,188 @@
+package ir.yaddasht.app.util
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.media.ExifInterface
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/** مشخصات ویرایش عکس؛ همهٔ عملیات روی کپی انجام می‌شود و فایل مبدأ دست‌نخورده می‌ماند. */
+data class ImageEditSpec(
+    val rotationDegrees: Int = 0,
+    val cropAspect: Float? = null,
+    val maxDimension: Int = 0
+)
+
+object ImageEditHelper {
+
+    private const val DECODE_MAX_DIM = 3000
+
+    /** چرخش ثبت‌شده در EXIF فایل (۰، ۹۰، ۱۸۰ یا ۲۷۰)؛ برای پیش‌نمایش و اصلاح جهت. */
+    fun orientationDegrees(source: File): Int {
+        return try {
+            val exif = ExifInterface(source.absolutePath)
+            when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                else -> 0
+            }
+        } catch (e: Exception) {
+            0
+        }
+    }
+
+    /**
+     * عکس را از فایل مبدأ می‌خواند، ویرایش را روی کپی اعمال می‌کند و نتیجه را فقط
+     * پس از encode و ذخیرهٔ موفق به‌صورت فایل جدید برمی‌گرداند.
+     * در صورت هر خطایی null برمی‌گردد و هیچ فایل ناقصی باقی نمی‌گذارد؛
+     * فایل مبدأ هرگز تغییر نمی‌کند و هیچ رکوردی در دیتابیس دست‌کاری نمی‌شود.
+     */
+    fun applyEdit(source: File, spec: ImageEditSpec, destDir: File): File? {
+        if (!source.exists() || source.length() == 0L) return null
+        destDir.mkdirs()
+        val stamp = System.currentTimeMillis()
+        val tmp = File(destDir, "edit_$stamp.tmp.jpg")
+        val dest = File(destDir, "edit_$stamp.jpg")
+        var bitmap: Bitmap? = null
+        var out: FileOutputStream? = null
+        var result: File? = null
+        try {
+            bitmap = decodeSampled(source, DECODE_MAX_DIM) ?: return null
+
+            val exifFixed = rotate(bitmap, orientationDegrees(source))
+            if (exifFixed !== bitmap) bitmap.recycle()
+            bitmap = exifFixed
+
+            val rotated = rotate(bitmap, spec.rotationDegrees)
+            if (rotated !== bitmap) bitmap.recycle()
+            bitmap = rotated
+
+            spec.cropAspect?.let { aspect ->
+                val cropped = centerCropToAspect(bitmap, aspect)
+                if (cropped !== bitmap) bitmap.recycle()
+                bitmap = cropped
+            }
+
+            if (spec.maxDimension > 0) {
+                val resized = scaleDown(bitmap, spec.maxDimension)
+                if (resized !== bitmap) bitmap.recycle()
+                bitmap = resized
+            }
+
+            val flat = flatten(bitmap)
+            if (flat !== bitmap) bitmap.recycle()
+            bitmap = flat
+
+            out = FileOutputStream(tmp)
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)) return null
+            out.flush()
+            out.close()
+            out = null
+
+            if (!tmp.exists() || tmp.length() == 0L) return null
+            val saved = if (tmp.renameTo(dest)) dest else {
+                tmp.copyTo(dest, overwrite = true)
+                tmp.delete()
+                dest
+            }
+            if (saved.exists() && saved.length() > 0) {
+                result = saved
+            } else {
+                saved.delete()
+            }
+        } catch (e: OutOfMemoryError) {
+            result = null
+        } catch (e: Exception) {
+            result = null
+        } finally {
+            try {
+                out?.close()
+            } catch (_: Exception) {
+            }
+            try {
+                bitmap?.recycle()
+            } catch (_: Exception) {
+            }
+            if (tmp.exists()) tmp.delete()
+        }
+        return result
+    }
+
+    private fun decodeSampled(source: File, targetMax: Int): Bitmap? {
+        var maxDim = targetMax
+        repeat(4) {
+            try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(source.absolutePath, bounds)
+                if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                    var sample = 1
+                    var w = bounds.outWidth
+                    var h = bounds.outHeight
+                    while (max(w, h) > maxDim) {
+                        sample *= 2
+                        w /= 2
+                        h /= 2
+                    }
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                    return BitmapFactory.decodeFile(source.absolutePath, opts)
+                }
+                return null
+            } catch (e: OutOfMemoryError) {
+                maxDim /= 2
+            }
+        }
+        return null
+    }
+
+    private fun rotate(bitmap: Bitmap, degrees: Int): Bitmap {
+        val norm = ((degrees % 360) + 360) % 360
+        if (norm == 0) return bitmap
+        val matrix = Matrix().apply { postRotate(norm.toFloat()) }
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    }
+
+    private fun centerCropToAspect(bitmap: Bitmap, aspect: Float): Bitmap {
+        if (aspect.isNaN() || aspect.isInfinite() || aspect == 0f) return bitmap
+        val w = bitmap.width
+        val h = bitmap.height
+        val current = w.toFloat() / h.toFloat()
+        if (abs(current - aspect) < 0.01f) return bitmap
+        var cw = w
+        var ch = h
+        if (current > aspect) {
+            cw = (h * aspect).roundToInt().coerceIn(1, w)
+        } else {
+            ch = (w / aspect).roundToInt().coerceIn(1, h)
+        }
+        val x = (w - cw) / 2
+        val y = (h - ch) / 2
+        return Bitmap.createBitmap(bitmap, x, y, cw, ch)
+    }
+
+    private fun scaleDown(bitmap: Bitmap, maxDimension: Int): Bitmap {
+        val largest = max(bitmap.width, bitmap.height)
+        if (maxDimension <= 0 || largest <= maxDimension) return bitmap
+        val scale = maxDimension.toFloat() / largest.toFloat()
+        val nw = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
+        val nh = (bitmap.height * scale).roundToInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(bitmap, nw, nh, true)
+    }
+
+    /** برای JPEG، شفافیت را روی پس‌زمینهٔ سفید مسطح می‌کند. */
+    private fun flatten(bitmap: Bitmap): Bitmap {
+        if (!bitmap.hasAlpha()) return bitmap
+        val out = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(Color.WHITE)
+        canvas.drawBitmap(bitmap, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+        return out
+    }
+}

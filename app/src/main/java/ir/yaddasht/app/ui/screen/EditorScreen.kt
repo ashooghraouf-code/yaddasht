@@ -92,6 +92,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -225,6 +226,19 @@ fun EditorScreen(
     var paperVersion by remember { mutableIntStateOf(0) }
     var confirmDelete by remember { mutableStateOf(false) }
     var viewerImage by remember { mutableStateOf<Attachment?>(null) }
+    var pendingEditFiles by remember { mutableStateOf<List<File>>(emptyList()) }
+    var editRotation by remember { mutableIntStateOf(0) }
+    var editCropAspect by remember { mutableStateOf<Float?>(null) }
+    var editMaxDimension by remember { mutableIntStateOf(0) }
+    var editBusy by remember { mutableStateOf(false) }
+
+    fun advanceEditQueue() {
+        pendingEditFiles = pendingEditFiles.drop(1)
+        editRotation = 0
+        editCropAspect = null
+        editMaxDimension = 0
+    }
+
     var showFocus by remember { mutableStateOf(false) }
     var showAi by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
@@ -420,34 +434,48 @@ fun EditorScreen(
         ActivityResultContracts.TakePicture()
     ) { ok ->
         val file = pendingCameraFile
+        pendingCameraFile = null
         if (ok && file != null && file.length() > 0) {
-            scope.launch(Dispatchers.IO) {
-                dao.insertAttachment(
-                    Attachment(
-                        noteId = realId,
-                        fileName = file.name,
-                        filePath = file.absolutePath,
-                        mimeType = "image/jpeg",
-                        isImage = true
-                    )
-                )
-            }
+            editRotation = 0
+            editCropAspect = null
+            editMaxDimension = 0
+            pendingEditFiles = pendingEditFiles + file
         } else {
             file?.delete()
         }
-        pendingCameraFile = null
     }
 
     val pickImages = rememberLauncherForActivityResult(
         ActivityResultContracts.GetMultipleContents()
     ) { uris ->
-        importUris(context, scope, dao, realId, uris)
+        queueImagesForEdit(context, scope, uris) { files ->
+            if (files.isNotEmpty()) {
+                editRotation = 0
+                editCropAspect = null
+                editMaxDimension = 0
+                pendingEditFiles = pendingEditFiles + files
+            }
+        }
     }
 
     val pickDocs = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
-        importUris(context, scope, dao, realId, uris)
+        val imageUris = uris.filter { uri ->
+            context.contentResolver.getType(uri)?.startsWith("image/") == true
+        }
+        val otherUris = uris.filter { it !in imageUris }
+        if (otherUris.isNotEmpty()) importUris(context, scope, dao, realId, otherUris)
+        if (imageUris.isNotEmpty()) {
+            queueImagesForEdit(context, scope, imageUris) { files ->
+                if (files.isNotEmpty()) {
+                    editRotation = 0
+                    editCropAspect = null
+                    editMaxDimension = 0
+                    pendingEditFiles = pendingEditFiles + files
+                }
+            }
+        }
     }
 
     val notifPermission = rememberLauncherForActivityResult(
@@ -1685,6 +1713,218 @@ fun EditorScreen(
         }
     }
 
+    val editSource = pendingEditFiles.firstOrNull()
+    if (editSource != null) {
+        val baseRotation = remember(editSource) { ImageEditHelper.orientationDegrees(editSource) }
+        Dialog(onDismissRequest = {
+            if (!editBusy) {
+                editSource.delete()
+                advanceEditQueue()
+            }
+        }) {
+            Surface(shape = RoundedCornerShape(16.dp)) {
+                Column(
+                    Modifier
+                        .padding(16.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        "✏️ ویرایش عکس",
+                        fontFamily = LalezarFont,
+                        fontSize = 20.sp
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "می‌توانید بچرخانید، ببُرید یا کوچک کنید؛ اصل عکس تغییری نمی‌کند و ویرایش فقط به‌صورت یک ضمیمهٔ جدید اضافه می‌شود.",
+                        fontSize = 12.sp,
+                        color = paperInkSoft
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black.copy(alpha = .08f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AsyncImage(
+                            model = editSource,
+                            contentDescription = editSource.name,
+                            contentScale = if (editCropAspect != null) ContentScale.Crop else ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .rotate(((baseRotation + editRotation) % 360).toFloat())
+                        )
+                    }
+
+                    if (pendingEditFiles.size > 1) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "پس از این عکس، ${pendingEditFiles.size - 1} عکس دیگر در صف ویرایش است.",
+                            fontSize = 12.sp,
+                            color = paperInkSoft
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = { editRotation = (editRotation + 270) % 360 },
+                            enabled = !editBusy
+                        ) { Text("↺ چرخش چپ") }
+                        TextButton(
+                            onClick = { editRotation = (editRotation + 90) % 360 },
+                            enabled = !editBusy
+                        ) { Text("↻ چرخش راست") }
+                        if (editRotation != 0) {
+                            Text("$editRotation°", fontSize = 12.sp, color = paperInkSoft)
+                        }
+                    }
+
+                    Text("برش:", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val cropOptions = listOf<Pair<String, Float?>>(
+                            "بدون برش" to null,
+                            "۱:۱" to 1f,
+                            "۴:۳" to 4f / 3f,
+                            "۳:۴" to 3f / 4f,
+                            "۱۶:۹" to 16f / 9f,
+                            "۹:۱۶" to 9f / 16f
+                        )
+                        cropOptions.forEach { (label, aspect) ->
+                            FilterChip(
+                                selected = editCropAspect == aspect,
+                                onClick = { editCropAspect = aspect },
+                                label = { Text(label) },
+                                enabled = !editBusy
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    Text("تغییر ابعاد (بیشینهٔ ضلع، پیکسل):", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val sizeOptions = listOf(
+                            "اصلی" to 0,
+                            "۲۰۰۰" to 2000,
+                            "۱۲۰۰" to 1200,
+                            "۸۰۰" to 800,
+                            "۴۰۰" to 400
+                        )
+                        sizeOptions.forEach { (label, dim) ->
+                            FilterChip(
+                                selected = editMaxDimension == dim,
+                                onClick = { editMaxDimension = dim },
+                                label = { Text(label) },
+                                enabled = !editBusy
+                            )
+                        }
+                    }
+
+                    if (editBusy) {
+                        Spacer(Modifier.height(10.dp))
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(4.dp))
+                        Text("در حال آماده‌سازی عکس…", fontSize = 12.sp, color = paperInkSoft)
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = {
+                                editSource.delete()
+                                advanceEditQueue()
+                            },
+                            enabled = !editBusy
+                        ) { Text("انصراف") }
+
+                        TextButton(
+                            onClick = {
+                                scope.launch(Dispatchers.IO) {
+                                    val mime = guessMimeType(editSource.name)
+                                    dao.insertAttachment(
+                                        Attachment(
+                                            noteId = realId,
+                                            fileName = editSource.name,
+                                            filePath = editSource.absolutePath,
+                                            mimeType = if (mime.startsWith("image/")) mime else "image/jpeg",
+                                            isImage = true
+                                        )
+                                    )
+                                    withContext(Dispatchers.Main) {
+                                        Toast.makeText(context, "ضمیمه اضافه شد ✔", Toast.LENGTH_SHORT).show()
+                                        advanceEditQueue()
+                                    }
+                                }
+                            },
+                            enabled = !editBusy
+                        ) { Text("بدون ویرایش اضافه کن") }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+                    Button(
+                        onClick = {
+                            editBusy = true
+                            val spec = ImageEditSpec(
+                                rotationDegrees = editRotation,
+                                cropAspect = editCropAspect,
+                                maxDimension = editMaxDimension
+                            )
+                            scope.launch(Dispatchers.IO) {
+                                val outFile = ImageEditHelper.applyEdit(
+                                    editSource,
+                                    spec,
+                                    AttachmentStore.attachmentsDir(context)
+                                )
+                                if (outFile != null) {
+                                    dao.insertAttachment(
+                                        Attachment(
+                                            noteId = realId,
+                                            fileName = outFile.name,
+                                            filePath = outFile.absolutePath,
+                                            mimeType = "image/jpeg",
+                                            isImage = true
+                                        )
+                                    )
+                                    editSource.delete()
+                                }
+                                withContext(Dispatchers.Main) {
+                                    editBusy = false
+                                    if (outFile != null) {
+                                        Toast.makeText(context, "ضمیمه اضافه شد ✔", Toast.LENGTH_SHORT).show()
+                                        advanceEditQueue()
+                                    } else {
+                                        Toast.makeText(context, "ویرایش عکس ناموفق بود؛ چیزی اضافه نشد", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !editBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("افزودن با ویرایش ✔") }
+                }
+            }
+        }
+    }
+
     if (showFocus && note != null && !isLocked) {
         FocusModeOverlay(
             body = note!!.body,
@@ -2358,6 +2598,20 @@ private fun FocusModeOverlay(
                 )
             }
         }
+    }
+}
+
+private fun queueImagesForEdit(
+    context: Context,
+    scope: CoroutineScope,
+    uris: List<Uri>,
+    onReady: (List<File>) -> Unit
+) {
+    if (uris.isEmpty()) return
+
+    scope.launch(Dispatchers.IO) {
+        val files = uris.mapNotNull { uri -> AttachmentStore.copyToPrivate(context, uri) }
+        withContext(Dispatchers.Main) { onReady(files) }
     }
 }
 
