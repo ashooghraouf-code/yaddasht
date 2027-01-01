@@ -23,7 +23,7 @@ data class CalendarOccasion(
 
 object CalendarOccasions {
 
-    private data class OfficialEntry(
+    data class OfficialEntry(
         val title: String,
         val shortTitle: String,
         val estimated: Boolean = false
