@@ -69,6 +69,10 @@ object ClipboardToNote {
         readClipboardText(app)?.let { prefs(app).edit().putString(KEY_LAST, it).apply() }
     }
 
+    /** آیا همین متن، آخرین متنِ دیده/ذخیره‌شده است؟ برای جلوگیری از ثبت تکراریِ اشتراک‌گذاری. */
+    fun isLastText(context: Context, rawText: String): Boolean =
+        prefs(context.applicationContext).getString(KEY_LAST, null) == rawText.trim()
+
     /** اگر متن تازه‌ای کپی شده باشد، یادداشت جدید می‌سازد و true برمی‌گرداند. */
     suspend fun captureIfNeeded(context: Context): Boolean {
         val app = context.applicationContext
